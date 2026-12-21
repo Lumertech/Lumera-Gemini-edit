@@ -66,9 +66,11 @@ const ROMAN_HINDI = new Set([
 
 /** Roman Marathi content words. Shared yes/no words are not in this set. */
 const ROMAN_MARATHI = new Set([
-  "pahije", "aahe", "ahe", "mala", "majhe", "majha", "mazhe", "mazha",
-  "tumcha", "tumchi", "tumhala", "dakhvayche", "dakhavayche", "dakhva", "konate",
-  "konta", "konti", "kasa", "kase", "madhe", "madhye", "bolat",
+  "pahije", "pahijet", "aahe", "aahet", "ahe", "mala", "majh", "majhe", "majha", "mazhe", "mazha",
+  "maze", "maza", "tumcha", "tumchi", "tumche", "tumhi", "tumhala", "dakhvayche", "dakhavayche",
+  "dakhva", "bhetayche", "tapsayche", "konate", "konta", "konti", "kadhi", "kuthe", "kasa", "kase",
+  "madhe", "madhye", "bolat", "marathi", "marathit", "bola", "sanga", "nakki", "nakkich", "havi",
+  "have", "chalel", "kalji",
 ]);
 
 const HINDI_MARKERS = new Set([
@@ -79,16 +81,21 @@ const HINDI_MARKERS = new Set([
 ]);
 
 const MARATHI_MARKERS = new Set([
-  "आहे", "आहेत", "नाही", "झाले", "मला", "माझे", "माझा", "तुमची", "तुमच्या",
-  "तुमचे", "तुम्ही", "हवी", "हवे", "दाखवायचे", "दाखवा", "कोणते", "कोणती",
-  "कोणता", "मध्ये", "नमस्कार", "पाहिजे", "कंबरदुखी", "बोला",
+  "आहे", "आहेत", "नाही", "झाले", "झाली", "मला", "माझं", "माझे", "माझा", "माझ्या",
+  "तुमची", "तुमच्या", "तुमचे", "तुम्ही", "तुम्हाला", "हवी", "हवे", "हवा",
+  "दाखवायचे", "दाखवायचं", "दाखवा", "भेटायचे", "भेटायचं", "तपासायचे", "डॉक्टरांना", "डॉक्टरकडे",
+  "कोणते", "कोणती", "कोणता", "कधी", "कुठे", "कसा", "कसे", "मध्ये", "नमस्कार",
+  "पाहिजे", "पाहिजेत", "कंबरदुखी", "बोला", "सांगा", "सांगू", "करू", "नक्की", "नक्कीच",
+  "मराठी", "मराठीत", "मराठीमध्ये", "चालेल", "काळजी", "सकाळी", "संध्याकाळी", "दुपारी",
+  "उद्या", "परवा", "वाजता", "रुग्ण", "रुग्णाचे",
 ]);
 
 const YES_NO = new Set([
   "yes", "yeah", "yep", "yup", "ok", "okay", "confirm", "correct", "haan", "han",
-  "ha", "haa", "ji", "jee", "theek", "thik", "ho", "hoy", "barobar", "no", "nope",
-  "nah", "nahi", "nahin", "na", "right", "sure", "हाँ", "हां", "हो", "होय", "ठीक",
-  "सही", "बरोबर", "नहीं", "नाही", "ना", "जी",
+  "ha", "haa", "ji", "jee", "theek", "thik", "ho", "hoy", "barobar", "nakki", "nakkich",
+  "chalel", "bilkul", "pakka", "no", "nope", "nah", "nahi", "nahin", "nako", "na", "right",
+  "sure", "हाँ", "हां", "हो", "होय", "नक्की", "नक्कीच", "ठीक", "सही", "बरोबर", "चालेल",
+  "बिल्कुल", "पक्का", "नहीं", "नाही", "नको", "ना", "जी",
 ]);
 
 const DATE_WORDS = new Set([
@@ -142,9 +149,10 @@ function explicitSwitch(text: string): MayaSpokenLanguage | null {
   if (/\b(?:speak|talk)\s+(?:in\s+)?hindi\b/i.test(raw) || /\bhindi\s+please\b/i.test(raw)) return "hi";
   if (/\bhindi\s+mein\s+(?:baat|bolo|boliye|bol|karo)\b/i.test(raw)) return "hi";
   if (/हिंदी में बात|हिंदी में बोल|हिन्दी में बात|हिन्दी में बोल/.test(raw)) return "hi";
-  if (/\b(?:speak|talk)\s+(?:in\s+)?marathi\b/i.test(raw)) return "mr";
-  if (/\bmarathi\s+(?:madhe|madhye|mein|me)\s+(?:bola|bol|baat|bolo)\b/i.test(raw)) return "mr";
-  if (/मराठीत बोल|मराठी मध्ये बोल|मराठीमध्ये बोल/.test(raw)) return "mr";
+  if (/\b(?:speak|talk)\s+(?:in\s+)?marathi\b/i.test(raw) || /\bmarathi\s+please\b/i.test(raw) || /\bin\s+marathi\b/i.test(raw)) return "mr";
+  if (/\b(?:marathit|marathi)\s+(?:bola|bol|sanga|baat|bolo)\b/i.test(raw)) return "mr";
+  if (/\bmarathi\s+(?:madhe|madhye|mein|me)\s+(?:bola|bol|sanga|baat|bolo)\b/i.test(raw)) return "mr";
+  if (/मराठीत बोल|मराठीत सांग|मराठीत बात|मराठी बोल|मराठी मध्ये बोल|मराठीमध्ये बोल|कृपया मराठीत/.test(raw)) return "mr";
   return null;
 }
 
@@ -276,7 +284,7 @@ export function mayaLockedLanguageInstruction(language: MayaSpokenLanguage, lock
 }
 
 function hasMarathiReply(text: string): boolean {
-  return /आहे|आहेत|नाही|झाले|मला|माझे|माझा|तुमच|हवी|हवे|दाखवा|कोणत|नमस्कार|रुग्ण|मी /.test(text);
+  return /आहे|आहेत|नाही|झाले|झाली|मला|माझे|माझा|माझं|तुमच|तुम्हा|हवी|हवे|दाखवा|कोणत|नमस्कार|रुग्ण|मी |पाहिजे|सांगा|बरोबर|काळजी|व्हाट्सएपवर|केल्याबद्दल|असो|घ्या|शकले|करतील|बोला|बोलते/.test(text);
 }
 
 function hasHindiReply(text: string): boolean {

@@ -201,6 +201,22 @@ describe("Maya listen-as-is pilot", () => {
       now: new Date("2026-11-11T06:00:00.000Z"),
     });
     assert.equal(classifyBookingReply("yes"), "yes");
+    assert.equal(classifyBookingReply("Yes, go ahead"), "yes");
+    assert.equal(classifyBookingReply("हाँ"), "yes");
+    assert.equal(classifyBookingReply("हाँ, कर दीजिए"), "yes");
+    assert.equal(classifyBookingReply("जी हाँ"), "yes");
+    assert.equal(classifyBookingReply("कर दीजिए"), "yes");
+    assert.equal(classifyBookingReply("हो"), "yes");
+    assert.equal(classifyBookingReply("होय"), "yes");
+    assert.equal(classifyBookingReply("हो, करा"), "yes");
+    assert.equal(classifyBookingReply("नक्की करा"), "yes");
+    assert.equal(classifyBookingReply("बरोबर आहे"), "yes");
+    assert.equal(classifyBookingReply("चालेल"), "yes");
+    assert.equal(classifyBookingReply("नाही, वेळ बदला"), "no");
+    assert.equal(classifyBookingReply("नको"), "no");
+    assert.equal(classifyBookingReply("नहीं, गलत है"), "no");
+    assert.equal(classifyBookingReply("Ravi Pandey"), "unclear");
+    assert.equal(classifyBookingReply("रवी पांडे"), "unclear");
     assert.equal(yes.commit, true);
     assert.equal(yes.date, first.draft?.date);
     assert.equal(yes.timeSlot, "10:30 AM");

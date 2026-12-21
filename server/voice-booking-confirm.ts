@@ -105,15 +105,29 @@ export function parseVoiceBookingDraft(value: unknown): VoiceBookingDraft | null
   return asDraft({ ...row, status });
 }
 
+/** Devanagari words must be whole tokens. "आज" is today; "आजाद" is a name. */
+function devWord(words: string): RegExp {
+  return new RegExp(`(?<![\\u0900-\\u097F])(?:${words})(?![\\u0900-\\u097F])`);
+}
+
 export function classifyBookingReply(message: string): "yes" | "no" | "unclear" {
   const text = String(message || "").trim();
   if (!text) return "unclear";
-  const lower = text.toLowerCase();
-  if (/\b(no|nope|nah|nahi|nahin|galat|wrong|change)\b/i.test(lower) || /नहीं|नाही|गलत/.test(text)) return "no";
+  const cleaned = text.replace(/^[\s"'“”‘’.,!?।-]+/, "").trim();
+  const lower = cleaned.toLowerCase();
   if (
-    /^(yes|yeah|yep|ok|okay|confirm|correct|haan|han|ha|haa|ji|theek|thik|ho|hoy|barobar)\b/.test(lower) ||
-    /^(हाँ|हां|हो|होय|ठीक|सही|बरोबर)\b/.test(text) ||
-    (text.length <= 40 && /\b(yes|yeah|haan|confirm)\b/i.test(lower))
+    /\b(no|nope|nah|nahi|nahin|nako|naako|galat|chuk|chook|wrong|change|cancel|badla|badlo)\b/i.test(lower) ||
+    devWord("नहीं|नही|नाही|नको|गलत|चूक|चुकीचे|बदला|बदलो|रद्द").test(cleaned)
+  ) {
+    return "no";
+  }
+  if (
+    /^(yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|correct|right|absolutely|definitely|haan|han|ha|haa|haanji|hanji|ji|jee|theek|thik|bilkul|pakka|zaroor|zarur|ho|hoy|hoye|nakki|nakkich|barobar|chalel)\b/i.test(lower) ||
+    /^(?:हाँ|हां|हॉं|जी|हो|होय|नक्की|नक्कीच|ठीक|सही|बरोबर|चालेल|बिल्कुल|पक्का|जरूर|ज़रूर|कन्फर्म)(?![\u0900-\u097F])/.test(cleaned) ||
+    (cleaned.length <= 60 && (
+      /\b(yes|yeah|yep|sure|go ahead|book it|please book|book karo|book kara|kar dijiye|kar do|kardo|karun taka|confirm|confirmed|that's right|thats right|all correct|bilkul|nakki|nakkich|barobar|chalel)\b/i.test(lower) ||
+      devWord("हाँ|हां|हॉं|जी हाँ|हाँ जी|हो|होय|नक्की|नक्कीच|बरोबर|चालेल|बिल्कुल|पक्का|बुक करा|कन्फर्म करा|करून टाका|हो करा|बुक कर दीजिए|कर दीजिए|कर दो|बुक करो|कन्फर्म|ठीक है|ठीक आहे|सही है").test(cleaned)
+    ))
   ) {
     return "yes";
   }
@@ -146,11 +160,6 @@ function parseSpokenTime(message: string): string {
   return formatClock(hour, minute, hour >= 1 && hour <= 7 ? "PM" : "AM");
 }
 
-/** Devanagari words must be whole tokens. "आज" is today; "आजाद" is a name. */
-function devWord(words: string): RegExp {
-  return new RegExp(`(?<![\\u0900-\\u097F])(?:${words})(?![\\u0900-\\u097F])`);
-}
-
 function parseSpokenDate(message: string, todayIso: string): string {
   const text = String(message || "");
   if (/\b(today|aaj)\b/i.test(text) || devWord("आज").test(text)) return todayIso;
@@ -171,8 +180,10 @@ const NOT_A_NAME = new Set([
   "the", "and", "for", "with", "this", "that", "calling", "here", "speaking", "hmm", "uh", "um", "umm",
   "uhh", "ah", "er", "sorry", "noise", "static", "silence", "inaudible", "unintelligible", "background",
   "cough", "breath", "is", "am", "hai", "hain", "aahe", "ahe", "hoon", "hun", "hu", "name", "naam",
-  "naav", "nav", "later", "callback", "human", "staff", "receptionist", "operator",
-  "नमस्ते", "नमस्कार", "हाँ", "हां", "नहीं", "आज", "कल", "डॉक्टर", "अपॉइंटमेंट", "जी",
+  "naav", "nav", "later", "callback", "human", "staff", "receptionist", "operator", "ho", "hoy",
+  "nakki", "nakkich", "barobar", "chalel", "nako", "nahi", "bye", "goodbye", "dhanyavad",
+  "नमस्ते", "नमस्कार", "हाँ", "हां", "हो", "होय", "नहीं", "नाही", "नको", "नक्की", "बरोबर", "चालेल",
+  "आज", "कल", "उद्या", "सकाळी", "धन्यवाद", "बाय", "डॉक्टर", "अपॉइंटमेंट", "जी",
   "हो", "होय", "नाही", "उद्या", "मेरा", "मेरी", "मेरे", "नाम", "नाव", "माझे", "माझा", "माझं", "माझ्या",
   "है", "आहे", "हूँ", "हूं",
 ]);

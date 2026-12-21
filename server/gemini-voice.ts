@@ -95,13 +95,7 @@ export function detectIndicLanguage(message: string, languageHint?: string): Ind
   if (/[\u0600-\u06FF]/.test(message)) return "ur"; // Urdu
   if (/[\u0900-\u097F]/.test(message)) {
     if (
-      message.includes("आहे") ||
-      message.includes("नाही") ||
-      message.includes("झाले") ||
-      message.includes("मला") ||
-      message.includes("कंबरदुखी") ||
-      message.includes("नमस्कार") ||
-      message.includes("दाखवायचे")
+      /आहे|आहेत|नाही|झाले|झाली|मला|माझं|माझे|माझा|माझ्या|तुम्हाला|तुमची|तुमचे|तुम्ही|पाहिजे|पाहिजेत|हवी|हवे|हवा|दाखवायचे|दाखवायचं|दाखवा|भेटायचे|भेटायचं|तपासायचे|डॉक्टरांना|कंबरदुखी|नमस्कार|मराठी|मराठीत|सांगा|नक्की|होय|बरोबर|चालेल|कधी|कुठे|काळजी/.test(message)
     ) {
       return "mr"; // Marathi
     }
@@ -113,7 +107,7 @@ export function detectIndicLanguage(message: string, languageHint?: string): Ind
   if (/\b(naaku|nenu|nopi|baadhaga|undi|kavali|cheyandi)\b/i.test(lower)) return "te";
   if (/\b(enakku|vali|irukku|vendum|theriyuma)\b/i.test(lower)) return "ta";
   if (/\b(nanage|novu|ide|beku|hege)\b/i.test(lower)) return "kn";
-  if (/\b(mala|dukhata|aahe|pahije|dakhvayche)\b/i.test(lower)) return "mr";
+  if (/\b(mala|dukhata|aahe|aahet|pahije|dakhvayche|bhetayche|majhe|majha|mazhe|mazha|majh|tumhala|marathi|marathit|nakki|barobar|chalel)\b/i.test(lower)) return "mr";
   if (/\b(aamar|byatha|korche|chai|dekhte)\b/i.test(lower)) return "bn";
   if (/\b(mane|dukhavo|chhe|joiye|tamari)\b/i.test(lower)) return "gu";
   if (/\b(enikku|vedana|undu|kaanan|aano)\b/i.test(lower)) return "ml";
@@ -153,7 +147,9 @@ export function detectIndicBooking(message: string): boolean {
     t.includes("అపాయింట్‌మెంట్") || t.includes("బుకింగ్") || t.includes("డాక్టర్") ||
     t.includes("முன்பதிவு") || t.includes("அப்பாயிண்ட்மென்ட்") || t.includes("மருத்துவர்") ||
     t.includes("ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್") || t.includes("ಬುಕಿಂಗ್") || t.includes("ವೈದ್ಯರು") ||
-    t.includes("अपॉइंटमेंट") || t.includes("बुकिंग") || t.includes("दाखवायचे") ||
+    t.includes("अपॉइंटमेंट") || t.includes("बुकिंग") || t.includes("दाखवायचे") || t.includes("दाखवायचं") ||
+    t.includes("भेटायचे") || t.includes("भेटायचं") || t.includes("तपासायचे") || t.includes("डॉक्टरांना") ||
+    t.includes("बुक करा") || t.includes("वेळ हवी") ||
     t.includes("অ্যাপয়েন্টমেন্ট") || t.includes("বুকিং") || t.includes("ডাক্তার") ||
     t.includes("એપોઇન્ટમેન્ટ") || t.includes("બુકિંગ") || t.includes("ડોક્ટર") ||
     t.includes("അപ്പോയിന്റ്മെന്റ്") || t.includes("ബുക്കിംഗ്") || t.includes("ഡോക്ടർ") ||
@@ -297,6 +293,58 @@ function patientClinicLabel(name: string | undefined): string {
   const value = String(name || "").trim();
   if (!value || /physio practice/i.test(value)) return "the clinic";
   return value;
+}
+
+function formatVoiceBookingClosingSpeech(opts: {
+  spoken: MayaSpokenLanguage;
+  who: string;
+  when: string;
+  timeSlot: string;
+  phoneSpoken: string;
+  tokenNumber: number | string;
+  clinicName: string;
+}): string {
+  const { spoken, who, when, timeSlot, phoneSpoken, tokenNumber, clinicName } = opts;
+  const genericClinic = !clinicName || clinicName === "the clinic";
+  if (spoken === "hi") {
+    const clinicPhrase = genericClinic ? "क्लिनिक में" : `${clinicName} में`;
+    return `बुक हो गया। ${who}, ${when} IST, ${timeSlot}, फ़ोन ${phoneSpoken}. टोकन ${tokenNumber}. इसकी जानकारी आपके व्हाट्सऐप पर भेज दी गई है। ${clinicPhrase} कॉल करने के लिए धन्यवाद, अपना ख्याल रखें!`;
+  }
+  if (spoken === "mr") {
+    const clinicPhrase = genericClinic ? "क्लिनिकला" : `${clinicName} ला`;
+    return `बुक झाले. ${who}, ${when} IST, ${timeSlot}, फोन ${phoneSpoken}. टोकन ${tokenNumber}. सर्व माहिती तुमच्या व्हाट्सएपवर पाठवली आहे. ${clinicPhrase} कॉल केल्याबद्दल धन्यवाद, काळजी घ्या!`;
+  }
+  return `Booked. ${who} on ${when} at ${timeSlot} IST, phone ${phoneSpoken}. Token ${tokenNumber}. We have sent the details to your WhatsApp. Thank you for calling ${clinicName}, take care!`;
+}
+
+function isVoiceCallFarewell(message: string, draft: VoiceBookingDraft | null): boolean {
+  if (draft && draft.status === "awaiting_confirmation") return false;
+  const raw = String(message || "").trim();
+  if (!raw || raw.length > 80) return false;
+  if (detectIndicBooking(raw) || detectIndicEmergency(raw) || otherClinicQuestion(raw)) return false;
+  if (/\b(help|question|ask|reschedule|cancel|doctor|dr|slot|time|date)\b/i.test(raw)) return false;
+  const lower = raw.toLowerCase();
+  if (
+    /\b(bye|goodbye|good bye|thank you|thanks|thank u|thats all|that's all|nothing else|no thank you|no thanks|take care|dhanyavad|dhanyavaad|shukriya)\b/i.test(lower) ||
+    /(?<!\p{L})(धन्यवाद|थँक्यू|थैंक यू|शुक्रिया|आभार|बाय|अलविदा|ठेवतो|ठेवते|चलता हूँ|चलती हूँ)(?!\p{L})/u.test(raw) ||
+    /^(?:नाही|नहीं|बस|ठीक आहे|ठीक है)[,\s]+(?:धन्यवाद|शुक्रिया|थँक्यू|बाय)/u.test(raw)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function formatVoiceFarewellSpeech(spoken: MayaSpokenLanguage, clinicName: string): string {
+  const genericClinic = !clinicName || clinicName === "the clinic";
+  if (spoken === "hi") {
+    const clinicPhrase = genericClinic ? "क्लिनिक में" : `${clinicName} में`;
+    return `धन्यवाद! ${clinicPhrase} कॉल करने के लिए शुक्रिया। आपका दिन शुभ हो, नमस्ते!`;
+  }
+  if (spoken === "mr") {
+    const clinicPhrase = genericClinic ? "क्लिनिकला" : `${clinicName} ला`;
+    return `धन्यवाद! ${clinicPhrase} कॉल केल्याबद्दल आभारी आहोत. आपला दिवस शुभ असो, नमस्कार!`;
+  }
+  return `You're welcome! Thank you for calling ${clinicName}. Have a wonderful day, goodbye!`;
 }
 
 function cleanRosterDoctor(name: string): string {
@@ -1322,10 +1370,12 @@ ${capturedSlotPrompt(priorDraft)}
 
 Instructions:
 1. Listen carefully to the caller's audio clip. Indian English, Hindi, Hinglish, Marathi, Bengali, Tamil, Telugu, and other Indian regional languages are spoken.
-2. In "transcript", transcribe what the caller said.
-   - The caller may speak fast, softly, or in Hinglish (e.g. "appointment chahiye", "doctor kab baithenge", "dr siddharth se milna hai", "kya timing hai", "aaj slot milega").
+2. In "transcript", transcribe verbatim what the caller said in the EXACT language they spoke.
+   - CRITICAL LANGUAGE FIDELITY: NEVER translate spoken Marathi into Hindi or Hinglish, and never translate spoken Hindi into English!
+   - Marathi examples (transcribe in Marathi Devanagari and set "language": "mr", NOT Hindi): "मला एक अपॉइंटमेंट पाहिजे", "मला डॉक्टरांना दाखवायचे आहे", "उद्या सकाळी", "माझं नाव रवी आहे", "हो", "होय, करा", "नक्की करा", "बरोबर आहे", "मराठीत बोला", "धन्यवाद, बाय".
+   - Hindi / Hinglish examples: "मुझे अपॉइंटमेंट चाहिए", "हाँ, कर दीजिए", "appointment chahiye", "doctor kab baithenge", "dr siddharth se milna hai", "aaj slot milega".
    - Match phonetic doctor names and medicine names to the clinic facts above. Do not substitute a doctor who is not on that list.
-   - If you hear words, transcribe those words, including soft or fast Indian English, Hindi, Hinglish, or Marathi.
+   - If you hear words, transcribe those exact words, including soft, fast, or 1-syllable confirmations ("हो", "होय", "हाँ", "जी", "yes", "no", "नाही").
    - If the clip is silence, background noise, a cough, breath, or sounds with no words, set "transcript": "", "speechText": "", and "intent": "SILENCE". Do not invent words, a booking, or a question from noise.
 3. ${mayaLockedLanguageInstruction(priorLanguage.language, priorLanguage.locked)}
 4. In "speechText", formulate your spoken receptionist response in that reply language, so the words match the Chirp 3 HD voice. ${MAYA_DOCTOR_TITLE_RULE}
@@ -1437,6 +1487,7 @@ Output strict JSON:
 
       let callbackTaskId = "";
       let authoredSpeech = false;
+      let endCall = false;
       if (isFailoverTriggered) {
         intent = "TRANSFER";
         authoredSpeech = true;
@@ -1547,12 +1598,15 @@ Output strict JSON:
             const when = formatIstDateSpeech(String(appt.date || plan.date));
             const phoneSpoken = speakablePhone(plan.phone || from);
             const who = plan.patientName || cleanCallerName;
-            speechText =
-              spoken === "hi"
-                ? `बुक हो गया। ${who}, ${when} IST, ${appt.timeSlot}, फ़ोन ${phoneSpoken}. टोकन ${appt.tokenNumber}.`
-                : spoken === "mr"
-                  ? `बुक झाले. ${who}, ${when} IST, ${appt.timeSlot}, फोन ${phoneSpoken}. टोकन ${appt.tokenNumber}.`
-                  : `Booked. ${who} on ${when} at ${appt.timeSlot} IST, phone ${phoneSpoken}. Token ${appt.tokenNumber}.`;
+            speechText = formatVoiceBookingClosingSpeech({
+              spoken,
+              who,
+              when,
+              timeSlot: appt.timeSlot,
+              phoneSpoken,
+              tokenNumber: appt.tokenNumber,
+              clinicName,
+            });
             suggestedAction = `Confirmed token #${appt.tokenNumber} for ${appt.date} at ${appt.timeSlot} IST`;
           } catch (bErr) {
             console.warn("[Voice Booking Error]", bErr);
@@ -1586,6 +1640,14 @@ Output strict JSON:
         }
       } else if (!isFailoverTriggered) {
         bookingDraftOut = withHeardSlots(priorDraft, heard);
+        if (isVoiceCallFarewell(message, bookingDraftOut)) {
+          authoredSpeech = true;
+          endCall = true;
+          bookingDraftOut = null;
+          intent = "INQUIRY";
+          speechText = formatVoiceFarewellSpeech(spoken, clinicName);
+          suggestedAction = "Spoke call closing farewell and ended call";
+        }
       }
 
       if (!speechText) {
@@ -1790,6 +1852,7 @@ Output strict JSON:
       };
       if (access.authenticated) payload.escalationPhone = escalationPhone;
       if (callbackTaskId) payload.callbackTaskId = callbackTaskId;
+      if (endCall) payload.endCall = true;
       return sendVoicePayload(payload);
     } catch (err) {
       console.error("[WhatsApp Voice Call Handler Error]", err);

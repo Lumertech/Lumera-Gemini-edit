@@ -249,7 +249,7 @@ export function mayaSpokenLanguage(transcript: string, hinted?: string, detected
   if (hint === "en" || hint === "en-in" || hint === "english") return "en";
   if (detectedCode === "hi") return "hi";
   if (detectedCode === "mr") return "mr";
-  if (/[\u0900-\u097F]/.test(transcript) && /आहे|नाही|झाले|मला|कंबरदुखी|नमस्कार|दाखवायचे/.test(transcript)) return "mr";
+  if (/[\u0900-\u097F]/.test(transcript) && /आहे|आहेत|नाही|झाले|झाली|मला|माझं|माझे|माझा|तुमच|तुम्हा|पाहिजे|हवी|हवे|दाखवा|कंबरदुखी|नमस्कार|सांगा|बरोबर|काळजी|मराठी|असो|व्हाट्सएपवर/.test(transcript)) return "mr";
   if (/[\u0900-\u097F]/.test(transcript)) return "hi";
   return "en";
 }

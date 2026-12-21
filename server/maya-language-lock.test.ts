@@ -368,4 +368,29 @@ describe("Maya call language on a voice session", () => {
     assert.match(result.speechText, /पता/);
     assert.equal(speechConflictsWithLockedLanguage(result.speechText, "hi"), false);
   });
+
+  it("locks a Marathi booking call on Turn 1, confirms on a single हो, speaks a Marathi closing message, and ends on farewell", async () => {
+    const state = { history: [] as Array<{ role: string; text: string }>, draft: null as unknown };
+    const from = "+919710000008";
+
+    const turn1 = await call(from, "मला एक अपॉइंटमेंट पाहिजे", state);
+    assertSpoken(turn1, "mr");
+    assert.equal(turn1.ttsVoice, "mr-IN-Chirp3-HD-Aoede");
+
+    const turn2 = await call(from, "माझं नाव रवी पांडे आहे, उद्या सकाळी 10:30 वाजता", state);
+    assertSpoken(turn2, "mr");
+    assert.equal((turn2.bookingDraft as { status?: string } | null)?.status, "awaiting_confirmation");
+
+    const confirmed = await call(from, "हो", state);
+    assertSpoken(confirmed, "mr");
+    assert.equal(confirmed.intent, "BOOKING");
+    assert.match(String(confirmed.speechText), /बुक झाले/);
+    assert.match(String(confirmed.speechText), /व्हाट्सएपवर पाठवली आहे/);
+    assert.match(String(confirmed.speechText), /कॉल केल्याबद्दल धन्यवाद/);
+
+    const farewell = await call(from, "धन्यवाद, बाय", state);
+    assertSpoken(farewell, "mr");
+    assert.equal(farewell.endCall, true);
+    assert.match(String(farewell.speechText), /धन्यवाद.*नमस्कार/);
+  });
 });

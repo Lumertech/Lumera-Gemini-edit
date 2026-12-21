@@ -374,7 +374,7 @@ def normalize_spoken_language(value: str) -> str:
 
 def voice_language_for_text(text: str, hinted: str = "en") -> str:
     sample = text or ""
-    if re.search(r"आहे|नाही|झाले|मला|नमस्कार", sample):
+    if re.search(r"आहे|आहेत|नाही|झाले|झाली|मला|माझं|माझे|माझा|तुमच|तुम्हा|पाहिजे|हवी|हवे|दाखवा|कंबरदुखी|नमस्कार|सांगा|बरोबर|काळजी|मराठी|असो|व्हाट्सएपवर", sample):
         return "mr"
     if re.search(r"[\u0900-\u097F]", sample):
         return "hi"
@@ -527,6 +527,7 @@ async def handle_caller_utterance(call_id: str, pcm_16k: np.ndarray, out_track: 
 
         speech_text = ""
         intent = "INQUIRY"
+        end_call = False
         resp_audio_bytes = b""
         spoken = "en"
         send_secret = False
@@ -576,13 +577,14 @@ async def handle_caller_utterance(call_id: str, pcm_16k: np.ndarray, out_track: 
                         lookup = (resp.headers.get("X-Maya-Lookup") or "").strip() == "1"
                         body_task = asyncio.create_task(resp.json())
                         await asyncio.sleep(0)
-                        if not body_task.done() and lookup and not barge_in:
+                        if not body_task.done() and lookup and not barge_in and (time.monotonic() - eos_at) < FILLER_DELAY_S:
                             filler_task = asyncio.create_task(
                                 play_schedule_filler(call_id, out_track, filler_state, eos_at, lookup, barge_in, generation)
                             )
                         data = await body_task
                         speech_text = data.get("speechText", "") or ""
                         intent = data.get("intent", "INQUIRY")
+                        end_call = bool(data.get("endCall"))
                         transcript = data.get("transcript", "") or ""
                         spoken = normalize_spoken_language(str(data.get("ttsLanguage") or ""))
                         if should_drop_utterance(transcript, speech_text, str(intent)):
@@ -656,6 +658,9 @@ async def handle_caller_utterance(call_id: str, pcm_16k: np.ndarray, out_track: 
                 # or SIP desk. The spoken line and WhatsApp card carry the clinic number.
                 logger.info(f"[{call_id}] Escalation spoken. No live transfer on this stack. Ending media in {dur_s + 2.0:.1f}s")
                 loop.call_later(dur_s + 2.0, lambda: asyncio.create_task(cleanup_call(call_id)))
+            elif end_call:
+                logger.info(f"[{call_id}] Call closing farewell spoken. Ending media in {dur_s + 1.5:.1f}s")
+                loop.call_later(dur_s + 1.5, lambda: asyncio.create_task(cleanup_call(call_id)))
     except Exception as e:
         logger.error(f"[{call_id}] Error handling caller utterance: {repr(e)}")
     finally:
@@ -749,8 +754,10 @@ async def process_inbound_audio(call_id: str, inbound_track, out_track: MayaVoic
                     block = np.array(chunk_accumulator[:512], dtype=np.int16)
                     chunk_accumulator = chunk_accumulator[512:]
 
-                    # Evaluate speech probability using Neural VAD
-                    speech_detected = vad.is_speech(block, threshold=0.42)
+                    # Evaluate speech probability using Neural VAD with hysteresis so short
+                    # single-syllable replies ("हो", "होय", "हाँ", "Yes") keep trailing vowels.
+                    vad_threshold = 0.28 if is_speaking else 0.40
+                    speech_detected = vad.is_speech(block, threshold=vad_threshold)
                     rms = np.sqrt(np.mean(block.astype(np.float32) ** 2))
 
                     # While Maya speaks, keep the caller audio. A sustained voice interrupts
@@ -824,7 +831,10 @@ async def process_inbound_audio(call_id: str, inbound_track, out_track: MayaVoic
                             silence_frames += 1
 
                     if is_speaking and silence_frames > silence_threshold_frames:
-                        if speech_frames >= MIN_SPEECH_FRAMES:
+                        call_state = active_calls.get(call_id) or {}
+                        in_dialogue = bool(call_state.get("history")) or bool(call_state.get("bookingDraft"))
+                        short_reply_rms = max((float(np.sqrt(np.mean(b.astype(np.float32) ** 2))) for b in speech_buffer), default=0.0)
+                        if speech_frames >= MIN_SPEECH_FRAMES or (in_dialogue and speech_frames >= 5 and short_reply_rms >= 800.0):
                             complete_pcm = np.concatenate(speech_buffer)
                             # Apply soft AGC normalization if volume is low
                             peak = np.max(np.abs(complete_pcm))
