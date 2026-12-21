@@ -273,7 +273,7 @@ describe("NHA ABDM callback routing and auth", () => {
         port,
         "POST",
         HIU_TRANSFER,
-        { transactionId: "tx-early-push", pageNumber: 1, entries: [] },
+        { transactionId: "tx-early-push", pageNumber: 0, entries: [] },
         { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
       );
       assert.equal(earlyPush.status, 202, String(earlyPush.json.error || "early HIP push"));
@@ -282,12 +282,27 @@ describe("NHA ABDM callback routing and auth", () => {
         port,
         "POST",
         HIU_TRANSFER,
-        { transactionId: "tx-early-push", pageNumber: 2, entries: [] },
+        { transactionId: "tx-early-push", pageNumber: 1, entries: [] },
         { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
       );
       assert.equal(secondPage.status, 202, String(secondPage.json.error || "second early page"));
-      const buffered = getAbdmRuntimeState<{ pages?: Record<string, unknown> }>("hiu-pending:tx-early-push");
-      assert.deepEqual(Object.keys(buffered?.pages || {}).sort(), ["1", "2"]);
+      assert.ok(getAbdmRuntimeState("hiu-pending:tx-early-push:0"));
+      assert.ok(getAbdmRuntimeState("hiu-pending:tx-early-push:1"));
+      putAbdmRuntimeState(
+        "hiu-tx:tx-early-push",
+        { tenantId: clinic.tenantId, consentId: "consent-early", facilityId: clinic.hfr },
+        60_000
+      );
+      const mappedPage = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        { transactionId: "tx-early-push", pageNumber: 2, entries: [] },
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
+      );
+      assert.equal(mappedPage.status, 202, String(mappedPage.json.error || "mapped transfer drain"));
+      assert.equal(getAbdmRuntimeState("hiu-pending:tx-early-push:0"), undefined);
+      assert.equal(getAbdmRuntimeState("hiu-pending:tx-early-push:1"), undefined);
       const badIss = await jsonRequest(port, "POST", DISCOVER, body, {
         Authorization: `Bearer ${wrongIssuer}`,
         "REQUEST-ID": crypto.randomUUID(),
