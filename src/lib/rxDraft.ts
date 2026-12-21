@@ -4,6 +4,7 @@ import type {
   DermatologyAssessment,
   EntAssessment,
   GynecologyAssessment,
+  HomeopathyAssessment,
   MedicineItem,
   LabTestItem,
   NeurologyAssessment,
@@ -55,6 +56,7 @@ export interface RxClinicalFields {
   dermatologyAssessment?: DermatologyAssessment;
   pediatricAssessment?: PediatricAssessment;
   veterinaryAssessment?: VeterinaryAssessment;
+  homeopathyAssessment?: HomeopathyAssessment;
   orthopedicAssessment?: OrthopedicAssessment;
   ophthalmologyAssessment?: OphthalmologyAssessment;
   dentalAssessment?: DentalAssessment;
@@ -98,6 +100,7 @@ export const SOAP_RX_FIELD_NAMES = [
   "dermatologyAssessment",
   "pediatricAssessment",
   "veterinaryAssessment",
+  "homeopathyAssessment",
   "orthopedicAssessment",
   "ophthalmologyAssessment",
   "dentalAssessment",
@@ -278,6 +281,7 @@ export function mapSoapToRxDraft(soap: SoapNote, meta: SoapApplyMeta): RxClinica
     dermatologyAssessment: soap.dermatologyAssessment,
     pediatricAssessment: soap.pediatricAssessment,
     veterinaryAssessment: soap.veterinaryAssessment,
+    homeopathyAssessment: soap.homeopathyAssessment,
     orthopedicAssessment: soap.orthopedicAssessment,
     ophthalmologyAssessment: soap.ophthalmologyAssessment,
     dentalAssessment: soap.dentalAssessment,
@@ -379,6 +383,7 @@ export function restoreRxDraft(raw: unknown): RxClinicalFields | null {
     dermatologyAssessment: source.dermatologyAssessment as DermatologyAssessment | undefined,
     pediatricAssessment: source.pediatricAssessment as PediatricAssessment | undefined,
     veterinaryAssessment: source.veterinaryAssessment as VeterinaryAssessment | undefined,
+    homeopathyAssessment: source.homeopathyAssessment as HomeopathyAssessment | undefined,
     orthopedicAssessment: source.orthopedicAssessment as OrthopedicAssessment | undefined,
     ophthalmologyAssessment: source.ophthalmologyAssessment as OphthalmologyAssessment | undefined,
     dentalAssessment: source.dentalAssessment as DentalAssessment | undefined,

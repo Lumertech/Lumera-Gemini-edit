@@ -248,6 +248,29 @@ export const SPECIALTY_HISTORY_CONFIGS: Record<string, SpecialtyHistoryConfig> =
     ],
     rosFocus: 'Mucous membranes pink, CRT <2 sec, alert demeanor unless otherwise recorded.',
   },
+  Homeopathy: {
+    title: 'Classical Homoeopathic Case-Taking (Organon §83–104 / NCH / CCRH India)',
+    subtitle: 'Mental & physical generals, thermal reaction, miasmatic diathesis, L-S-M-C modalities, and prior suppression history',
+    complaints: [
+      'Perennial allergic rhinitis with morning sneezing bouts & watery coryza',
+      'Irregular delayed cycles (PCOS) with emotional sensitivity',
+      'Chronic recurrent hemicranial migraine triggered by sun / grief',
+      'Pediatric recurrent tonsillitis, adenoid hypertrophy & mouth breathing',
+      'Chronic eczematous / urticarial eruptions after OTC steroid cream suppression',
+      'Acid peptic dyspepsia, 4–8 PM flatulent bloating & sedentary stress',
+      'Monsoon joint stiffness worse on first motion, better continued movement',
+    ],
+    indiaFlags: [
+      'Prior skin suppression by OTC triple/steroid ointment inquired',
+      'Thermal reaction (Chilly / Hot / Ambithermal) & food cravings recorded',
+      'Ailments-from (grief, fright, monsoon drenching, cold drinks) elicited',
+      'Concomitant allopathic NCD drugs (HTN / T2DM / Thyroxine) continued safely',
+      'Dengue / TB / surgical emergency red flags excluded before acute Rx',
+    ],
+    rosFocus: 'Sleep refreshing/unrefreshing, dream themes, perspiration distribution, thirst quantity, and bowel/bladder habits documented.',
+    menstrualOrDevLabel: 'Thermal, Miasmatic & Constitutional Generals Summary',
+    menstrualOrDevPlaceholder: 'e.g. Chilly patient, craves warm sweets & salt, averse milk; Psoro-Sycotic family diathesis (asthma/T2DM)',
+  },
 };
 
 const COMMON_COMORBIDITIES = [

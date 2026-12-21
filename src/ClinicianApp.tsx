@@ -467,6 +467,7 @@ export default function ClinicianApp() {
       dentalAssessment: mapped.dentalAssessment,
       gynecologyAssessment: mapped.gynecologyAssessment,
       veterinaryAssessment: mapped.veterinaryAssessment,
+      homeopathyAssessment: mapped.homeopathyAssessment,
       specialtyType: mapped.specialtyType,
       aiSource: mapped.aiSource,
       aiGeneratedAt: mapped.aiGeneratedAt,

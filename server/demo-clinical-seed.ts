@@ -4595,5 +4595,950 @@ export function seedAllDemoSpecialtyClinicalData(database: SqlDatabase, nowDate 
       );
     }
   }
+
+  // 6. Hahnemann Classical Homoeopathy Clinic (homeopathy@lumera.me / doc-persona-homeo / tenant-demo-homeopathy)
+  const homeoTenantId = "tenant-demo-homeopathy";
+  try {
+    database
+      .prepare(
+        `UPDATE tenants
+         SET name = 'Hahnemann Classical Homoeopathy Clinic',
+             specialty = 'Homeopathy',
+             phone = '+91 98229 44110',
+             clinic_address = '202 Deccan Prabhat Chambers, Law College Road',
+             clinic_city = 'Pune 411004',
+             clinic_tagline = 'AYUSH Classical Constitutional Homoeopathy, Kent Repertorization & HPI Dispensary'
+         WHERE id = ?`
+      )
+      .run(homeoTenantId);
+  } catch {
+    /* optional letterhead columns added by letterhead migration */
+  }
+
+  const homeoPatients: SeedPatientSpec[] = [
+    {
+      id: "hom-pat-pallavi",
+      tenantId: homeoTenantId,
+      uhid: "LUM-HOM-7101",
+      name: "Pallavi Deshpande",
+      age: 34,
+      dobOffsetDays: -12410,
+      gender: "Female",
+      phone: "+91 98231 55440",
+      email: "pallavi.deshpande@demo.lumera.in",
+      bloodGroup: "B+",
+      allergies: ["House Dust Mite", "NSAID Gastric Intolerance"],
+      chronicConditions: ["Perennial Allergic Rhinitis (Elevated IgE 486 IU/mL)", "Subclinical Hypothyroidism"],
+      address: "18 Bhandarkar Road, Deccan Gymkhana, Pune 411004",
+      emergencyContact: "Saurabh Deshpande +91 98231 55441",
+      relationshipToHolder: "Self",
+      primaryContactName: "Pallavi Deshpande",
+    },
+    {
+      id: "hom-pat-advait",
+      tenantId: homeoTenantId,
+      uhid: "LUM-HOM-7102",
+      name: "Advait Deshpande",
+      age: 7,
+      dobOffsetDays: -2590,
+      gender: "Male",
+      phone: "+91 98231 55440",
+      email: "pallavi.deshpande@demo.lumera.in",
+      bloodGroup: "B+",
+      allergies: ["Chilled Drinks / Ice Cream"],
+      chronicConditions: ["Grade II Adenoid Hypertrophy & Recurrent Tonsillitis (Non-Surgical Constitutional Care)"],
+      address: "18 Bhandarkar Road, Deccan Gymkhana, Pune 411004",
+      emergencyContact: "Pallavi Deshpande +91 98231 55440",
+      relationshipToHolder: "Child",
+      primaryContactName: "Pallavi Deshpande",
+    },
+    {
+      id: "hom-pat-ritika",
+      tenantId: homeoTenantId,
+      uhid: "LUM-HOM-7103",
+      name: "Ritika Gokhale",
+      age: 26,
+      dobOffsetDays: -9510,
+      gender: "Female",
+      phone: "+91 98204 61229",
+      email: "ritika.gokhale@demo.lumera.in",
+      bloodGroup: "O+",
+      allergies: [],
+      chronicConditions: ["Polycystic Ovarian Syndrome (PCOS — Oligomenorrhea 48-55d Cycles)"],
+      address: "A-402 Kothrud Mayur Colony, Pune 411038",
+      emergencyContact: "Medha Gokhale +91 98204 61230",
+    },
+    {
+      id: "hom-pat-mahesh",
+      tenantId: homeoTenantId,
+      uhid: "LUM-HOM-7104",
+      name: "Mahesh Chitale",
+      age: 42,
+      dobOffsetDays: -15340,
+      gender: "Male",
+      phone: "+91 98901 33448",
+      email: "mahesh.chitale@demo.lumera.in",
+      bloodGroup: "A+",
+      allergies: [],
+      chronicConditions: ["Left Non-Obstructive 4.2 mm Renal Microlith", "Hyperuricemia & 4–8 PM Flatulent Dyspepsia"],
+      address: "54 Sadashiv Peth, Tilak Road, Pune 411030",
+      emergencyContact: "Aparna Chitale +91 98901 33449",
+    },
+    {
+      id: "hom-pat-nandini",
+      tenantId: homeoTenantId,
+      uhid: "LUM-HOM-7105",
+      name: "Nandini Bhosale",
+      age: 38,
+      dobOffsetDays: -13880,
+      gender: "Female",
+      phone: "+91 98225 77812",
+      email: "nandini.bhosale@demo.lumera.in",
+      bloodGroup: "AB+",
+      allergies: ["Strong Perfumes"],
+      chronicConditions: ["Chronic Sun-Triggered Hemicranial Migraine (Curative Follow-Up on Natrum Mur 1M)"],
+      address: "C-702 Aundh ITI Road, Pune 411007",
+      emergencyContact: "Rohan Bhosale +91 98225 77813",
+    },
+    {
+      id: "hom-pat-suresh",
+      tenantId: homeoTenantId,
+      uhid: "LUM-HOM-7106",
+      name: "Suresh Patwardhan",
+      age: 56,
+      dobOffsetDays: -20450,
+      gender: "Male",
+      phone: "+91 98220 91884",
+      email: "suresh.patwardhan@demo.lumera.in",
+      bloodGroup: "O+",
+      allergies: [],
+      chronicConditions: ["Acute Post-Monsoon Drenching Lumbar & Knee Myalgia", "Controlled Essential Hypertension"],
+      address: "11 Erandwane Karve Road, Pune 411004",
+      emergencyContact: "Vasudha Patwardhan +91 98220 91885",
+    },
+    {
+      id: "hom-pat-tanvi",
+      tenantId: homeoTenantId,
+      uhid: "LUM-HOM-7107",
+      name: "Tanvi Jadhav",
+      age: 29,
+      dobOffsetDays: -10600,
+      gender: "Female",
+      phone: "+91 97654 22190",
+      email: "tanvi.jadhav@demo.lumera.in",
+      bloodGroup: "B-",
+      allergies: ["OTC Topical Steroid Combination Tubes"],
+      chronicConditions: ["Chronic Flexural Atopic Eczema (Post-Steroid Suppression Constitutional Clearance)"],
+      address: "B-204 Sinhagad Road Anandnagar, Pune 411051",
+      emergencyContact: "Kiran Jadhav +91 97654 22191",
+    },
+  ];
+
+  const homeoPatById = new Map(homeoPatients.map((p) => [p.id, p]));
+  for (const p of homeoPatients) upsertPatientSpec(p);
+
+  const homeoTodayVisits: Array<{
+    id: string;
+    patientId: string;
+    slot: string;
+    type: string;
+    status: "Waiting" | "Confirmed" | "Completed";
+    bpSys: number;
+    bpDia: number;
+    weightKg: number;
+  }> = [
+    { id: "hom-apt-today-1", patientId: "hom-pat-pallavi", slot: "09:30 AM", type: "Walk-in Consultation", status: "Completed", bpSys: 116, bpDia: 74, weightKg: 58 },
+    { id: "hom-apt-today-2", patientId: "hom-pat-nandini", slot: "10:00 AM", type: "Follow-up", status: "Completed", bpSys: 118, bpDia: 76, weightKg: 61 },
+    { id: "hom-apt-today-3", patientId: "hom-pat-advait", slot: "10:30 AM", type: "Walk-in Consultation", status: "Waiting", bpSys: 98, bpDia: 64, weightKg: 21.5 },
+    { id: "hom-apt-today-4", patientId: "hom-pat-ritika", slot: "11:00 AM", type: "Walk-in Consultation", status: "Waiting", bpSys: 112, bpDia: 72, weightKg: 64.2 },
+    { id: "hom-apt-today-5", patientId: "hom-pat-mahesh", slot: "11:30 AM", type: "Report Review", status: "Confirmed", bpSys: 126, bpDia: 82, weightKg: 76.5 },
+    { id: "hom-apt-today-6", patientId: "hom-pat-suresh", slot: "04:30 PM", type: "Walk-in Consultation", status: "Confirmed", bpSys: 132, bpDia: 84, weightKg: 73.0 },
+  ];
+
+  const refreshHomeoTodayApt = database.prepare(
+    `UPDATE appointments SET date = ?, status = ?, is_paid = ?, token_number = ? WHERE id = ? AND tenant_id = ?`
+  );
+  homeoTodayVisits.forEach((v, idx) => {
+    const p = homeoPatById.get(v.patientId)!;
+    const token = allocateTokenNumber(database, homeoTenantId, today, "doc-persona-homeo", idx + 1);
+    const vitalsJson = JSON.stringify(
+      defaultVitals({
+        bloodPressureSystolic: v.bpSys,
+        bloodPressureDiastolic: v.bpDia,
+        weightKg: v.weightKg,
+        temperature: 98.4,
+        heartRate: 76,
+      })
+    );
+    insertSeedVisit.run(
+      v.id,
+      homeoTenantId,
+      token,
+      p.id,
+      p.name,
+      p.phone,
+      p.uhid,
+      "doc-persona-homeo",
+      "Dr. Aarav Kulkarni",
+      "Homeopathy",
+      today,
+      v.slot,
+      v.type,
+      v.status,
+      600,
+      v.status === "Completed" ? 1 : 0,
+      vitalsJson,
+      now,
+      v.id
+    );
+    const pinnedToken = allocateTokenNumber(database, homeoTenantId, today, "doc-persona-homeo", idx + 1, v.id);
+    refreshHomeoTodayApt.run(today, v.status, v.status === "Completed" ? 1 : 0, pinnedToken, v.id, homeoTenantId);
+  });
+
+  const homeoPrescriptions: SeedRxSpec[] = [
+    {
+      id: "spec-rx-hom-1",
+      rxNumber: "RX-HOM-2026-7101",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-pallavi",
+      doctorId: "doc-persona-homeo",
+      doctorName: "Dr. Aarav Kulkarni",
+      doctorSpecialty: "Homeopathy",
+      doctorRegNumber: "MCH-2013-19402",
+      diagnosis: "Perennial Allergic Rhinitis with Atopic Dust Bronchospasm (Constitutional Arsenicum Album)",
+      icd10Code: "J30.4",
+      chiefComplaints: [
+        "Paroxysmal morning sneezing (15–20 bouts) & burning watery coryza < cold air / AC draft",
+        "Marked relief from warm drinks & warm steam",
+      ],
+      vitals: defaultVitals({ bloodPressureSystolic: 116, bloodPressureDiastolic: 74, weightKg: 58 }),
+      medicines: [
+        med("m-hom-s1", "Arsenicum Album 200C (HPI — Globules #30)", "Arsenicum Album 200CH medicated globules (1 Dram)", "4 Globules", "Once a week", 14, "Tablet", "Empty Stomach", "4 globules early morning on clean tongue Day 1 & Day 8"),
+        med("m-hom-s2", "Natrum Sulphuricum 6X (Schuessler Biochemic)", "Natrum Sulphuricum 6X trituration tablets (HPI)", "4 Tablets", "1-0-1", 14, "Tablet", "Before Food", "Dissolve 4 tablets in lukewarm water morning & evening"),
+        med("m-hom-s3", "Saccharum Lactis / Phytum (Globules #40)", "Unmedicated pharmaceutical globules #40 (2 Dram)", "4 Globules", "1-0-1", 14, "Tablet", "Before Food", "4 pills twice daily on non-constitutional days"),
+      ],
+      labTests: [{ id: "lt-hom-1", testName: "Total Serum IgE & Absolute Eosinophil Count (AEC)", category: "Hematology", price: 750 }],
+      advice: [
+        "Maintain 30-minute clean-tongue gap before and after taking homoeopathic globules",
+        "Avoid raw onion/garlic, strong coffee, chilled water & camphor/menthol inhalers; continue Thyronorm 25 mcg",
+      ],
+      specialtyType: "Homeopathy",
+      modules: {
+        homeopathyAssessment: {
+          clinicalMode: "Constitutional & Chronic Case",
+          thermalReaction: "Chilly",
+          predominantMiasm: "Tubercular (Pseudo-Psora)",
+          susceptibilityLevel: "High (Sensitive)",
+          constitutionTemperament: "Fastidious, organized disposition; chilly lean build",
+          mentalGenerals: "Fastidious about household order, anticipatory anxiety, restless when unwell",
+          physicalGenerals: "Chilly patient; acrid excoriating watery coryza yet relieved by warmth; sips warm water often",
+          desiresAndAversions: "Desires warm tea & lemon; aversion to chilled food",
+          repertorySystem: "Kent's Repertory",
+          repertorialRubrics: [
+            "[Mind] Fastidious, anxious restlessness, wants company",
+            "[Generals] Chilly patient; lack of vital heat; < damp cold weather",
+            "[Nose] Coryza, acrid burning discharge, > warmth",
+          ],
+          totalityAndSimillimum: "Arsenicum Album covers chilly thermal reaction + acrid coryza > warmth + fastidious mental totality",
+          selectedSimillimum: "Arsenicum Album",
+          potencyAndScale: "200C (Centesimal)",
+          dispensingVehicle: "Cane Sugar Globules #30 (1 Dram)",
+          repetitionSchedule: "4 globules Day 1 & Day 8 empty stomach + Sac Lac BD",
+          dietaryAntidotePrecautions: [
+            "Keep 30-minute clean-tongue gap before & after water/food",
+            "Avoid raw onion, raw garlic, strong coffee & camphor/menthol balms",
+          ],
+        },
+        specialtyHistory: {
+          specialty: "Homeopathy",
+          symptomDuration: "4 years perennial with seasonal flare",
+          indiaClinicalFlags: [
+            "Thermal reaction (Chilly / Hot / Ambithermal) & food cravings recorded",
+            "Concomitant allopathic NCD drugs (HTN / T2DM / Thyroxine) continued safely",
+          ],
+        },
+      },
+    },
+    {
+      id: "spec-rx-hom-2",
+      rxNumber: "RX-HOM-2026-7102",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-nandini",
+      doctorId: "doc-persona-homeo",
+      doctorName: "Dr. Aarav Kulkarni",
+      doctorSpecialty: "Homeopathy",
+      doctorRegNumber: "MCH-2013-19402",
+      diagnosis: "Chronic Sun-Triggered Migraine without Aura — Curative Response (Kent Obs. 4 — Sac Lac Wait)",
+      icd10Code: "G43.0",
+      chiefComplaints: ["4-week follow-up after Natrum Mur 1M: zero migraine attacks, sleep & energy markedly improved"],
+      vitals: defaultVitals({ bloodPressureSystolic: 118, bloodPressureDiastolic: 76, weightKg: 61 }),
+      medicines: [
+        med("m-hom-s4", "Saccharum Lactis / Phytum (Globules #40 — 2 Dram)", "Pharmaceutical vehicle — Wait & Watch per Organon §245", "4 Globules", "1-0-1", 21, "Tablet", "Before Food", "4 globules morning & night; do not repeat Natrum Mur 1M while recovery continues"),
+        med("m-hom-s5", "Kali Phosphoricum 6X (Schuessler Biochemic)", "Kali Phosphoricum 6X trituration tablets (HPI)", "4 Tablets", "0-0-1", 21, "Tablet", "At Bedtime", "Dissolve 4 tablets on tongue at bedtime"),
+      ],
+      labTests: [],
+      advice: ["Do not disturb ongoing constitutional action; protect head from midday 11 AM–3 PM direct sun"],
+      specialtyType: "Homeopathy",
+      modules: {
+        homeopathyAssessment: {
+          clinicalMode: "Follow-Up & Second Prescription",
+          thermalReaction: "Hot",
+          predominantMiasm: "Psora",
+          kentObservation: "Obs. 4 — Steady Recovery without Aggravation (Ideal)",
+          heringsLawDirection: "Mental & Sleep Generals Improved First",
+          secondPrescriptionAction: "Wait & Watch — Sac Lac (Placebo)",
+          remedyRelationshipNote: "Prior Natrum Mur 1M still acting curatively; Sepia complementary if menstrual symptoms arise later",
+          selectedSimillimum: "Natrum Muriaticum (Prior 1M Active — On Sac Lac)",
+          potencyAndScale: "1M (1000C)",
+          dispensingVehicle: "Cane Sugar Globules #40 (2 Dram)",
+          repetitionSchedule: "Sac Lac #40 4 pills BD × 21 days",
+        },
+      },
+    },
+    {
+      id: "spec-rx-hom-3",
+      rxNumber: "RX-HOM-2026-7103",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-advait",
+      doctorId: "doc-persona-homeo",
+      doctorName: "Dr. Aarav Kulkarni",
+      doctorSpecialty: "Homeopathy",
+      doctorRegNumber: "MCH-2013-19402",
+      diagnosis: "Pediatric Grade II Adenoid Hypertrophy & Recurrent Tonsillitis",
+      icd10Code: "J35.2",
+      chiefComplaints: ["Mouth breathing & snoring at night, recurrent tonsillar enlargement after cold drinks"],
+      vitals: defaultVitals({ bloodPressureSystolic: 98, bloodPressureDiastolic: 64, weightKg: 21.5 }),
+      medicines: [
+        med("m-hom-s6", "Calcarea Phosphorica 200C (HPI — Globules #30)", "Calcarea Phosphorica 200CH medicated globules", "3 Globules", "Once a week", 28, "Tablet", "Empty Stomach", "3 globules every Sunday morning empty stomach"),
+        med("m-hom-s7", "Agraphis Nutans 30C (HPI — Globules #30)", "Agraphis Nutans 30CH medicated globules", "3 Globules", "1-0-1", 14, "Tablet", "Before Food", "3 globules morning & evening for nasal adenoid obstruction"),
+      ],
+      labTests: [{ id: "lt-hom-3", testName: "Digital X-Ray Soft Tissue Nasopharynx Lateral View", category: "Radiology", price: 450 }],
+      advice: ["Strictly avoid refrigerated cold drinks, ice cream & sour curds at dinner; warm saline gargles"],
+      specialtyType: "Homeopathy",
+      modules: {
+        homeopathyAssessment: {
+          clinicalMode: "Constitutional & Chronic Case",
+          thermalReaction: "Chilly",
+          predominantMiasm: "Tubercular (Pseudo-Psora)",
+          susceptibilityLevel: "High (Sensitive)",
+          constitutionTemperament: "Tall, slender schoolboy with cervical lymphadenopathy & sweaty neck",
+          mentalGenerals: "Active, inquisitive child, easily fatigued after school hours",
+          physicalGenerals: "Takes cold at every weather change; scalp sweat wets pillow; craves salty snacks",
+          repertorySystem: "Kent's Repertory",
+          repertorialRubrics: [
+            "[Nose] Adenoids, chronic nasal obstruction with mouth breathing",
+            "[Generals] Glandular enlargement, cervical, after every cold draft",
+          ],
+          selectedSimillimum: "Calcarea Phosphorica",
+          potencyAndScale: "200C (Centesimal)",
+          dispensingVehicle: "Cane Sugar Globules #30 (1 Dram)",
+        },
+      },
+    },
+    {
+      id: "spec-rx-hom-4",
+      rxNumber: "RX-HOM-2026-7104",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-ritika",
+      doctorId: "doc-persona-homeo",
+      doctorName: "Dr. Aarav Kulkarni",
+      doctorSpecialty: "Homeopathy",
+      doctorRegNumber: "MCH-2013-19402",
+      diagnosis: "Polycystic Ovarian Syndrome (PCOS) with Oligomenorrhea (48–55 Day Cycles)",
+      icd10Code: "E28.2",
+      chiefComplaints: ["Delayed scanty menses every 48–55 days, premenstrual heaviness & emotional tearfulness"],
+      vitals: defaultVitals({ bloodPressureSystolic: 112, bloodPressureDiastolic: 72, weightKg: 64.2 }),
+      medicines: [
+        med("m-hom-s8", "Pulsatilla Nigricans 200C (HPI — Globules #30)", "Pulsatilla Nigricans 200CH medicated globules", "4 Globules", "Once a week", 28, "Tablet", "Empty Stomach", "4 globules Sunday morning empty stomach"),
+        med("m-hom-s9", "Saccharum Lactis / Phytum (Globules #40)", "Unmedicated globules #40 (2 Dram)", "4 Globules", "1-0-1", 28, "Tablet", "Before Food"),
+      ],
+      labTests: [{ id: "lt-hom-4", testName: "Pelvic Ultrasound (Ovarian Volume) + TSH & Fasting Insulin", category: "Biochemistry", price: 1350 }],
+      advice: ["40-minute brisk open-air evening walk + millet-rich low-GI meals; 30-min clean-tongue gap around doses"],
+      specialtyType: "Homeopathy",
+      modules: {
+        homeopathyAssessment: {
+          clinicalMode: "Constitutional & Chronic Case",
+          thermalReaction: "Chilly yet wants open air",
+          predominantMiasm: "Psoro-Sycotic",
+          susceptibilityLevel: "Moderate",
+          mentalGenerals: "Mild, gentle, weeps easily while describing menstrual delay; feels better after reassurance",
+          physicalGenerals: "Thirstless even with dry lips; feels suffocated in warm closed room; > cool evening breeze",
+          desiresAndAversions: "Aversion to fatty/fried food; craves sweets",
+          repertorySystem: "Synthesis / RadarOpus",
+          repertorialRubrics: [
+            "[Mind] Mild, yielding, tearful disposition; > consolation & open air",
+            "[Stomach] Thirstless with dry mouth / sips small quantities of warm water",
+          ],
+          selectedSimillimum: "Pulsatilla Nigricans",
+          potencyAndScale: "200C (Centesimal)",
+          dispensingVehicle: "Cane Sugar Globules #30 (1 Dram)",
+        },
+      },
+    },
+    {
+      id: "spec-rx-hom-5",
+      rxNumber: "RX-HOM-2026-7105",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-mahesh",
+      doctorId: "doc-persona-homeo",
+      doctorName: "Dr. Aarav Kulkarni",
+      doctorSpecialty: "Homeopathy",
+      doctorRegNumber: "MCH-2013-19402",
+      diagnosis: "Left Non-Obstructive 4.2 mm Lower Calyceal Renal Microlith with Uric Acid Diathesis",
+      icd10Code: "N20.0",
+      chiefComplaints: ["Left lumbar ache radiating to groin + 4 PM to 8 PM abdominal gaseous distension"],
+      vitals: defaultVitals({ bloodPressureSystolic: 126, bloodPressureDiastolic: 82, weightKg: 76.5 }),
+      medicines: [
+        med("m-hom-s10", "Berberis Vulgaris Q (Mother Tincture — HPI 30 mL)", "Berberis Vulgaris Ø standardized HPI tincture", "15 Drops in 1/2 cup lukewarm water", "1-0-1", 21, "Drops", "Before Food", "15 drops in half cup lukewarm water morning & evening 30 min before food"),
+        med("m-hom-s11", "Lycopodium Clavatum 200C (HPI — Globules #40)", "Lycopodium Clavatum 200CH medicated globules", "4 Globules", "Once a week", 21, "Tablet", "Empty Stomach", "4 globules once weekly early morning empty stomach"),
+      ],
+      labTests: [{ id: "lt-hom-5", testName: "Urine R/M + Serum Uric Acid & Creatinine + USG KUB", category: "Pathology", price: 1150 }],
+      advice: ["Drink 3 liters of water daily; avoid high-purine heavy late-night dinners"],
+      specialtyType: "Homeopathy",
+      modules: {
+        homeopathyAssessment: {
+          clinicalMode: "Mother Tincture, Biochemic & Dispensing",
+          thermalReaction: "Ambithermal",
+          predominantMiasm: "Sycosis",
+          selectedSimillimum: "Lycopodium Clavatum + Berberis Vulgaris Q",
+          potencyAndScale: "Q (Mother Tincture — HPI)",
+          dispensingVehicle: "Mother Tincture Dropper (30 mL Sealed HPI)",
+          repetitionSchedule: "Berberis Vulgaris Q 15 drops BD + Lycopodium 200C weekly",
+          adjuvantMotherTinctureOrBiochemic: "Berberis Vulgaris Q 30 mL sealed HPI dropper",
+        },
+      },
+    },
+    {
+      id: "spec-rx-hom-6",
+      rxNumber: "RX-HOM-2026-7106",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-suresh",
+      doctorId: "doc-persona-homeo",
+      doctorName: "Dr. Aarav Kulkarni",
+      doctorSpecialty: "Homeopathy",
+      doctorRegNumber: "MCH-2013-19402",
+      diagnosis: "Acute Post-Drenching Myofascial Lumbar & Knee Stiffness (Rhus Tox 200C)",
+      icd10Code: "M79.1",
+      chiefComplaints: ["Lumbar & bilateral knee stiffness after getting wet in evening rain; < first motion, > walking & hot shower"],
+      vitals: defaultVitals({ bloodPressureSystolic: 132, bloodPressureDiastolic: 84, weightKg: 73.0 }),
+      medicines: [
+        med("m-hom-s12", "Rhus Toxicodendron 200C (HPI — Globules #30)", "Rhus Toxicodendron 200CH medicated globules", "4 Globules", "1-0-1", 7, "Tablet", "Empty Stomach", "4 globules morning & bedtime on clean tongue"),
+      ],
+      labTests: [],
+      advice: ["Dry hot-water bag fomentation (no camphor/menthol pain balm); continue Telmisartan 40 mg as usual"],
+      specialtyType: "Homeopathy",
+      modules: {
+        homeopathyAssessment: {
+          clinicalMode: "Acute & Seasonal Prescribing",
+          thermalReaction: "Chilly",
+          ailmentsFromCausation: "Getting drenched in evening rain while returning from office",
+          locationAndSensation: "Lumbar fascia & medial knee ligaments — rusty-hinge stiffness on rising",
+          modalitiesAggravation: "< Damp cold, rest, first motion in morning",
+          modalitiesAmelioration: "> Continued gentle walking, warm bath & dry heat",
+          concomitantSymptoms: "Physical restlessness at night; desires warm milk",
+          allopathicRedFlagTriage: "Afebrile 98.4°F, SLR negative, distal neurology intact; BP controlled on Telmisartan",
+          selectedSimillimum: "Rhus Toxicodendron",
+          potencyAndScale: "200C (Centesimal)",
+          dispensingVehicle: "Cane Sugar Globules #30 (1 Dram)",
+        },
+      },
+    },
+    {
+      id: "spec-rx-hom-7",
+      rxNumber: "RX-HOM-2026-7107",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-tanvi",
+      doctorId: "doc-persona-homeo",
+      doctorName: "Dr. Aarav Kulkarni",
+      doctorSpecialty: "Homeopathy",
+      doctorRegNumber: "MCH-2013-19402",
+      diagnosis: "Chronic Flexural Atopic Eczema (Post-Steroid Suppression — 50-Millesimal Sulphur 0/1 LM1)",
+      icd10Code: "L20.9",
+      chiefComplaints: ["Dry burning itchy plaques in antecubital folds < night & washing, history of OTC steroid ointment use"],
+      vitals: defaultVitals({ bloodPressureSystolic: 114, bloodPressureDiastolic: 74, weightKg: 55.0 }),
+      medicines: [
+        med("m-hom-s13", "Sulphur 0/1 (LM1 — 50-Millesimal Liquid 100 mL)", "Sulphur LM1 HPI 50-Millesimal medicinal solution", "1 Teaspoon from Plus-Method Cup", "1-0-0", 21, "Drops", "Empty Stomach", "Give 8 downward succussions to bottle, stir 1 medicinal drop in half cup water, take 1 tsp morning"),
+      ],
+      labTests: [],
+      advice: ["Apply plain virgin coconut oil externally for dryness — avoid medicated camphor/steroid creams"],
+      specialtyType: "Homeopathy",
+      modules: {
+        homeopathyAssessment: {
+          clinicalMode: "Constitutional & Chronic Case",
+          thermalReaction: "Hot",
+          predominantMiasm: "Psora",
+          susceptibilityLevel: "High (Sensitive)",
+          mentalGenerals: "Philosophical, creative designer; irritable when overheated",
+          physicalGenerals: "Hot soles at night (uncovers feet); burning itch worse after bath & wool",
+          repertorySystem: "Kent's Repertory",
+          repertorialRubrics: [
+            "[Generals] Hot patient; uncovers feet at night; > cool open air",
+            "[Skin] Ailments after suppression of eruptions by OTC steroid cream",
+          ],
+          totalityAndSimillimum: "50-Millesimal Sulphur 0/1 (LM1) chosen over 200C to prevent severe homoeopathic skin aggravation",
+          selectedSimillimum: "Sulphur",
+          potencyAndScale: "0/1 (LM1 — 50-Millesimal)",
+          dispensingVehicle: "50-Millesimal Succussion Bottle (100 mL)",
+          repetitionSchedule: "8 succussions daily in plussing cup — 1 tsp OD empty stomach",
+        },
+      },
+    },
+  ];
+
+  for (const rx of homeoPrescriptions) {
+    const p = homeoPatById.get(rx.patientId)!;
+    const ccJson = JSON.stringify(rx.chiefComplaints);
+    const medsJson = JSON.stringify(rx.medicines);
+    const labsJson = JSON.stringify(rx.labTests || []);
+    const adviceJson = JSON.stringify(rx.advice);
+    const modulesJson = JSON.stringify(rx.modules);
+    insertRx.run(
+      rx.id,
+      homeoTenantId,
+      rx.rxNumber,
+      p.id,
+      p.name,
+      p.phone,
+      p.uhid,
+      p.age,
+      p.gender,
+      rx.doctorId,
+      rx.doctorName,
+      rx.doctorSpecialty,
+      rx.doctorRegNumber,
+      today,
+      rx.diagnosis,
+      rx.icd10Code,
+      ccJson,
+      medsJson,
+      labsJson,
+      adviceJson,
+      followUp14,
+      `/api/emr/prescription/${rx.id}/pdf`,
+      now,
+      JSON.stringify(rx.vitals),
+      "Hahnemann Classical Homoeopathy Clinic",
+      "Homeopathy",
+      modulesJson,
+      rx.id
+    );
+    refreshPolyclinicRx.run(
+      rx.diagnosis,
+      rx.icd10Code,
+      ccJson,
+      medsJson,
+      labsJson,
+      adviceJson,
+      modulesJson,
+      today,
+      followUp14,
+      rx.id,
+      homeoTenantId
+    );
+  }
+
+  // Seed 5 Correlated Homeopathy Lab Reports (IgE/AEC, Thyroid/PCOS, Renal Uric Acid, Nasopharynx, Hb/Vit-D)
+  const homeoLabs: SeedLabSpec[] = [
+    {
+      id: "hom-lab-1",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-pallavi",
+      uhid: "LUM-HOM-7101",
+      patientName: "Pallavi Deshpande",
+      labName: "Golwilkar Metropolis Diagnostics Pune",
+      category: "Complete Blood Count",
+      interpretation: "Markedly elevated Total Serum IgE (486 IU/mL) and Absolute Eosinophil Count (640 cells/µL) confirming atopic allergic rhinitis diathesis; baseline prior to Arsenicum Album 200C.",
+      results: [
+        { param: "Total Serum IgE", value: 486, unit: "IU/mL", normalRange: "< 100", status: "High" },
+        { param: "Absolute Eosinophil Count (AEC)", value: 640, unit: "cells/µL", normalRange: "40 - 440", status: "High" },
+        { param: "Hemoglobin", value: 12.6, unit: "g/dL", normalRange: "12.0 - 15.5", status: "Normal" },
+      ],
+    },
+    {
+      id: "hom-lab-2",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-ritika",
+      uhid: "LUM-HOM-7103",
+      patientName: "Ritika Gokhale",
+      labName: "A.G. Diagnostics Kothrud",
+      category: "Thyroid",
+      interpretation: "Euthyroid TSH (2.48 mIU/L); mildly elevated LH:FSH ratio (2.4) and fasting insulin (14.8 µIU/mL) consistent with normo-thyroid PCOS oligomenorrhea.",
+      results: [
+        { param: "Ultrasensitive TSH", value: 2.48, unit: "mIU/L", normalRange: "0.45 - 4.50", status: "Normal" },
+        { param: "Fasting Serum Insulin", value: 14.8, unit: "µIU/mL", normalRange: "2.6 - 11.0", status: "High" },
+        { param: "LH / FSH Ratio", value: 2.4, unit: "Ratio", normalRange: "< 2.0", status: "High" },
+      ],
+    },
+    {
+      id: "hom-lab-3",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-mahesh",
+      uhid: "LUM-HOM-7104",
+      patientName: "Mahesh Chitale",
+      labName: "P.H. Diagnostic Centre Deccan",
+      category: "Renal & Electrolytes",
+      interpretation: "Hyperuricemia (7.9 mg/dL) with preserved eGFR & normal serum creatinine (0.94 mg/dL); USG KUB shows 4.2 mm non-obstructive left lower calyceal microlith without hydronephrosis.",
+      results: [
+        { param: "Serum Uric Acid", value: 7.9, unit: "mg/dL", normalRange: "3.5 - 7.2", status: "High" },
+        { param: "Serum Creatinine", value: 0.94, unit: "mg/dL", normalRange: "0.70 - 1.30", status: "Normal" },
+        { param: "Urine Oxalate / Urate Crystals", value: "1+ Urate", unit: "HPF", normalRange: "Nil", status: "High" },
+      ],
+    },
+    {
+      id: "hom-lab-4",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-nandini",
+      uhid: "LUM-HOM-7105",
+      patientName: "Nandini Bhosale",
+      labName: "Suburban Diagnostics Aundh",
+      category: "Metabolic & Diabetes",
+      interpretation: "Vitamin D3 repleted to 34.2 ng/mL; normal HbA1c 5.3% and normal ESR — organic secondary headache causes excluded.",
+      results: [
+        { param: "25-OH Vitamin D3", value: 34.2, unit: "ng/mL", normalRange: "30.0 - 100.0", status: "Normal" },
+        { param: "HbA1c", value: 5.3, unit: "%", normalRange: "4.0 - 5.6", status: "Normal" },
+      ],
+    },
+    {
+      id: "hom-lab-5",
+      tenantId: homeoTenantId,
+      patientId: "hom-pat-tanvi",
+      uhid: "LUM-HOM-7107",
+      patientName: "Tanvi Jadhav",
+      labName: "Thyrocare Pune Hub",
+      category: "Complete Blood Count",
+      interpretation: "Mild peripheral eosinophilia (7.2%) consistent with chronic flexural atopic dermatitis; normal fasting blood glucose.",
+      results: [
+        { param: "Differential Eosinophils", value: 7.2, unit: "%", normalRange: "1.0 - 6.0", status: "High" },
+        { param: "Total Leukocyte Count", value: 7400, unit: "/µL", normalRange: "4000 - 11000", status: "Normal" },
+      ],
+    },
+  ];
+
+  for (const lab of homeoLabs) {
+    const resultsJson = JSON.stringify(lab.results);
+    insertLab.run(
+      lab.id,
+      homeoTenantId,
+      lab.patientId,
+      lab.uhid,
+      lab.patientName,
+      today,
+      lab.labName,
+      lab.category,
+      lab.interpretation,
+      resultsJson,
+      now,
+      lab.id
+    );
+    refreshPolyclinicLab.run(today, lab.labName, lab.category, lab.interpretation, resultsJson, lab.id, homeoTenantId);
+  }
+
+  // Seed 5 Homeopathy Consultation & In-House HPI Dispensing Invoices
+  const homeoInvoices: Array<{
+    id: string;
+    invoiceNo: string;
+    aptId: string;
+    patientId: string;
+    dayOffset: number;
+    status: "Paid" | "Unpaid";
+    paymentMode: string;
+    paymentRef: string;
+    items: Array<{
+      id: string;
+      description: string;
+      category: string;
+      hsnSacCode: string;
+      quantity: number;
+      unitPrice: number;
+      gstPercent: number;
+      total: number;
+    }>;
+  }> = [
+    {
+      id: "hom-inv-1",
+      invoiceNo: "INV-2026-HOM001",
+      aptId: "hom-apt-today-1",
+      patientId: "hom-pat-pallavi",
+      dayOffset: 0,
+      status: "Paid",
+      paymentMode: "UPI",
+      paymentRef: "UPI-HOM-710114",
+      items: [
+        { id: "li-hom-1a", description: "Classical Constitutional Case-Taking & Kent Repertorization (45 min)", category: "Consultation", hsnSacCode: "999312", quantity: 1, unitPrice: 600, gstPercent: 0, total: 600 },
+        { id: "li-hom-1b", description: "HPI Dispensing: Arsenicum Alb 200C + Natrum Sulph 6X + Sac Lac (2-Week Kit)", category: "Pharmacy", hsnSacCode: "30049014", quantity: 1, unitPrice: 320, gstPercent: 0, total: 320 },
+      ],
+    },
+    {
+      id: "hom-inv-2",
+      invoiceNo: "INV-2026-HOM002",
+      aptId: "hom-apt-today-2",
+      patientId: "hom-pat-nandini",
+      dayOffset: 0,
+      status: "Paid",
+      paymentMode: "UPI",
+      paymentRef: "UPI-HOM-710228",
+      items: [
+        { id: "li-hom-2a", description: "Second-Prescription Constitutional Follow-Up", category: "Consultation", hsnSacCode: "999312", quantity: 1, unitPrice: 400, gstPercent: 0, total: 400 },
+        { id: "li-hom-2b", description: "HPI Dispensing: Phytum / Sac Lac 2-Dram + Kali Phos 6X (21-Day Supply)", category: "Pharmacy", hsnSacCode: "30049014", quantity: 1, unitPrice: 240, gstPercent: 0, total: 240 },
+      ],
+    },
+    {
+      id: "hom-inv-3",
+      invoiceNo: "INV-2026-HOM003",
+      aptId: "hom-apt-today-3",
+      patientId: "hom-pat-advait",
+      dayOffset: 0,
+      status: "Unpaid",
+      paymentMode: "",
+      paymentRef: "",
+      items: [
+        { id: "li-hom-3a", description: "Pediatric Adenoid & Tonsillitis Constitutional Consultation", category: "Consultation", hsnSacCode: "999312", quantity: 1, unitPrice: 600, gstPercent: 0, total: 600 },
+        { id: "li-hom-3b", description: "HPI Dispensing: Calcarea Phos 200C + Agraphis Nutans 30C Globules", category: "Pharmacy", hsnSacCode: "30049014", quantity: 1, unitPrice: 280, gstPercent: 0, total: 280 },
+      ],
+    },
+    {
+      id: "hom-inv-4",
+      invoiceNo: "INV-2026-HOM004",
+      aptId: "hom-apt-today-5",
+      patientId: "hom-pat-mahesh",
+      dayOffset: -1,
+      status: "Paid",
+      paymentMode: "Card",
+      paymentRef: "POS-HDFC-9120",
+      items: [
+        { id: "li-hom-4a", description: "Homoeopathic Renal Calculus & Uric Acid Review", category: "Consultation", hsnSacCode: "999312", quantity: 1, unitPrice: 600, gstPercent: 0, total: 600 },
+        { id: "li-hom-4b", description: "HPI Sealed Berberis Vulgaris Q (30 mL) + Lycopodium 200C", category: "Pharmacy", hsnSacCode: "30049014", quantity: 1, unitPrice: 360, gstPercent: 0, total: 360 },
+      ],
+    },
+    {
+      id: "hom-inv-5",
+      invoiceNo: "INV-2026-HOM005",
+      aptId: "hom-apt-today-6",
+      patientId: "hom-pat-tanvi",
+      dayOffset: -3,
+      status: "Paid",
+      paymentMode: "Cash",
+      paymentRef: "CASH-HOM-409",
+      items: [
+        { id: "li-hom-5a", description: "Chronic Dermatology Case-Taking & 50-Millesimal LM Preparation", category: "Consultation", hsnSacCode: "999312", quantity: 1, unitPrice: 600, gstPercent: 0, total: 600 },
+        { id: "li-hom-5b", description: "Sulphur 0/1 (LM1) 100 mL Succussion Bottle", category: "Pharmacy", hsnSacCode: "30049014", quantity: 1, unitPrice: 350, gstPercent: 0, total: 350 },
+      ],
+    },
+  ];
+
+  for (const inv of homeoInvoices) {
+    const p = homeoPatById.get(inv.patientId)!;
+    const invDate = shiftIsoDate(today, inv.dayOffset);
+    const total = inv.items.reduce((sum, item) => sum + item.total, 0);
+    const paidAmount = inv.status === "Paid" ? total : 0;
+    const paidAt = inv.status === "Paid" ? (inv.dayOffset === 0 ? now : `${invDate}T12:00:00.000Z`) : null;
+    insertInvoice.run(
+      inv.id,
+      homeoTenantId,
+      inv.invoiceNo,
+      inv.aptId,
+      p.id,
+      p.name,
+      p.phone,
+      p.uhid,
+      invDate,
+      JSON.stringify(inv.items),
+      total,
+      total,
+      paidAmount,
+      inv.status,
+      inv.paymentMode,
+      inv.paymentRef,
+      "doc-persona-homeo",
+      "Dr. Aarav Kulkarni",
+      inv.status === "Paid" ? "delivered" : "unsent",
+      now,
+      paidAt,
+      inv.id,
+      homeoTenantId,
+      inv.invoiceNo
+    );
+    if (inv.dayOffset === 0) {
+      refreshTodayPaidInvoice.run(today, inv.status === "Paid" ? now : null, inv.id, homeoTenantId);
+    }
+  }
+
+  // Seed 4 Multilingual WhatsApp Threads (EN, MR, HI) for tenant-demo-homeopathy
+  const homeoWhatsAppThreads: Array<{
+    convId: string;
+    patientId: string;
+    displayName: string;
+    mode: "human" | "bot";
+    lang: "en" | "hi" | "mr";
+    unread: number;
+    tags: string[];
+    lastTime: string;
+    messages: Array<{
+      id: string;
+      sender: "user" | "agent" | "bot";
+      staffName: string | null;
+      content: string;
+      translated: string | null;
+      time: string;
+    }>;
+  }> = [
+    {
+      convId: "conv-hom-pallavi",
+      patientId: "hom-pat-pallavi",
+      displayName: "Pallavi & Advait Deshpande (Mother + Son)",
+      mode: "human",
+      lang: "mr",
+      unread: 1,
+      tags: ["Family Shared Mobile (2)", "Allergic Rhinitis + Pediatric Adenoids"],
+      lastTime: "09:42 AM",
+      messages: [
+        {
+          id: "msg-hom-pallavi-1",
+          sender: "user",
+          staffName: null,
+          content: "नमस्कार डॉ. आरव! आज सकाळच्या डोसमुळे माझी शिंका खूप कमी झाली आहे. १०:३० वाजता माझा मुलगा अद्वैत याला त्याच्या टॉन्सिल आणि ॲडेनॉइड्सच्या तपासणीसाठी घेऊन येत आहे.",
+          translated: "Hello Dr. Aarav! My morning sneezing is much better after the constitutional dose. Bringing my son Advait at 10:30 AM for his tonsil and adenoid consultation.",
+          time: "09:36 AM",
+        },
+        {
+          id: "msg-hom-pallavi-2",
+          sender: "agent",
+          staffName: "Dr. Aarav Kulkarni",
+          content: "नमस्कार पल्लवी जी! खूप छान. अद्वैतचा १०:३० AM टोकन तुमच्याच मोबाईल नंबरवर लिंक आहे — येताना त्याला गोळ्या घेण्याआधी ३० मिनिटे काही खायला देऊ नका.",
+          translated: "Hello Pallavi ji! Wonderful news. Advait's 10:30 AM token is linked on your shared mobile — please keep his tongue clean for 30 minutes before arrival.",
+          time: "09:42 AM",
+        },
+      ],
+    },
+    {
+      convId: "conv-hom-nandini",
+      patientId: "hom-pat-nandini",
+      displayName: "Nandini Bhosale",
+      mode: "human",
+      lang: "en",
+      unread: 0,
+      tags: ["Migraine Follow-Up", "Kent Obs. 4 — Sac Lac"],
+      lastTime: "10:12 AM",
+      messages: [
+        {
+          id: "msg-hom-nandini-1",
+          sender: "user",
+          staffName: null,
+          content: "Thank you Dr. Aarav! Four full weeks without a single sun-migraine episode after the single packet. Just confirming — I should avoid coffee and camphor balms while on the 21-day globule course too, right?",
+          translated: null,
+          time: "10:08 AM",
+        },
+        {
+          id: "msg-hom-nandini-2",
+          sender: "agent",
+          staffName: "Dr. Aarav Kulkarni",
+          content: "Yes Nandini! Please keep avoiding strong coffee, raw onion/garlic, and camphorated balms so the deep constitutional action continues undisturbed.",
+          translated: null,
+          time: "10:12 AM",
+        },
+      ],
+    },
+    {
+      convId: "conv-hom-mahesh",
+      patientId: "hom-pat-mahesh",
+      displayName: "Mahesh Chitale",
+      mode: "human",
+      lang: "hi",
+      unread: 1,
+      tags: ["4.2mm Renal Stone", "Berberis Vulgaris Q"],
+      lastTime: "09:15 AM",
+      messages: [
+        {
+          id: "msg-hom-mahesh-1",
+          sender: "user",
+          staffName: null,
+          content: "नमस्ते डॉ. कुलकर्णी, Berberis Vulgaris Q की 15 बूँदें गुनगुने पानी में खाने से 30 मिनट पहले ले रहा हूँ और कमर दर्द काफी कम है। आज 11:30 बजे अपनी यूरिक एसिड रिपोर्ट दिखाने आऊँगा।",
+          translated: "Namaste Dr. Kulkarni, taking 15 drops of Berberis Vulgaris Q in lukewarm water 30 minutes before meals and flank ache is much reduced. Coming at 11:30 AM with my uric acid report.",
+          time: "09:10 AM",
+        },
+        {
+          id: "msg-hom-mahesh-2",
+          sender: "agent",
+          staffName: "Dr. Aarav Kulkarni",
+          content: "नमस्ते महेश जी, बहुत बढ़िया! दिन में 3 लीटर पानी जारी रखें, 11:30 AM पर आपकी रिपोर्ट और Lycopodium की साप्ताहिक खुराक देखेंगे।",
+          translated: "Namaste Mahesh ji, great! Continue 3L daily hydration; we will review your report and weekly Lycopodium dose at 11:30 AM.",
+          time: "09:15 AM",
+        },
+      ],
+    },
+    {
+      convId: "conv-hom-tanvi",
+      patientId: "hom-pat-tanvi",
+      displayName: "Tanvi Jadhav",
+      mode: "bot",
+      lang: "en",
+      unread: 0,
+      tags: ["50-Millesimal LM1", "Atopic Eczema"],
+      lastTime: "Yesterday",
+      messages: [
+        {
+          id: "msg-hom-tanvi-1",
+          sender: "user",
+          staffName: null,
+          content: "Hi Hahnemann Clinic Desk, how many downward strokes should I give my Sulphur LM1 bottle before stirring 1 drop in half a cup of water?",
+          translated: null,
+          time: "Yesterday",
+        },
+        {
+          id: "msg-hom-tanvi-2",
+          sender: "bot",
+          staffName: null,
+          content: "Hello Tanvi! Per Dr. Aarav Kulkarni's prescription: give 8 firm downward succussions against your palm, stir 1 medicinal drop into half a cup of clean water, and take 1 teaspoon early morning on an empty stomach.",
+          translated: null,
+          time: "Yesterday",
+        },
+      ],
+    },
+  ];
+
+  for (const th of homeoWhatsAppThreads) {
+    const p = homeoPatById.get(th.patientId)!;
+    const lastMsg = th.messages[th.messages.length - 1];
+    insertPolyWaConv.run(
+      th.convId,
+      p.phone,
+      th.displayName,
+      p.id,
+      p.uhid,
+      th.mode,
+      "Dr. Aarav Kulkarni",
+      JSON.stringify(th.tags),
+      th.lang,
+      th.unread,
+      lastMsg.content,
+      th.lastTime,
+      now,
+      homeoTenantId,
+      th.convId,
+      homeoTenantId,
+      p.phone
+    );
+    const convRow = database
+      .prepare("SELECT id FROM whatsapp_conversations WHERE tenant_id = ? AND patient_phone = ?")
+      .get(homeoTenantId, p.phone) as { id?: string } | undefined;
+    const effectiveConvId = String(convRow?.id || th.convId);
+    for (const m of th.messages) {
+      insertPolyWaMsg.run(
+        m.id,
+        effectiveConvId,
+        p.phone,
+        m.sender,
+        m.staffName,
+        m.content,
+        m.translated,
+        th.lang,
+        m.time,
+        "read",
+        now,
+        homeoTenantId,
+        m.id
+      );
+    }
+  }
 }
 

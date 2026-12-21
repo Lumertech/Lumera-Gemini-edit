@@ -19,11 +19,13 @@ export const INDIVIDUAL_DEMO_WINDOW: DemoBookWindow = { today: 8, week: 20, mont
 export const POLYCLINIC_DEMO_WINDOW: DemoBookWindow = { today: 7, week: 16, month: 31, doneToday: 3 };
 export const PHYSIO_DEMO_WINDOW: DemoBookWindow = { today: 5, week: 12, month: 24, doneToday: 2 };
 export const VETERINARY_DEMO_WINDOW: DemoBookWindow = { today: 6, week: 12, month: 20, doneToday: 2 };
+export const HOMEOPATHY_DEMO_WINDOW: DemoBookWindow = { today: 5, week: 11, month: 19, doneToday: 2 };
 
 export function demoBookWindowFor(tenantId: string): DemoBookWindow {
   if (tenantId === "tenant-demo-polyclinic") return POLYCLINIC_DEMO_WINDOW;
   if (tenantId === "tenant-demo-physio") return PHYSIO_DEMO_WINDOW;
   if (tenantId === "tenant-demo-veterinary") return VETERINARY_DEMO_WINDOW;
+  if (tenantId === "tenant-demo-homeopathy") return HOMEOPATHY_DEMO_WINDOW;
   if (tenantId === "tenant-demo-individual") return INDIVIDUAL_DEMO_WINDOW;
   return { today: 3, week: 9, month: 18, doneToday: 1 };
 }

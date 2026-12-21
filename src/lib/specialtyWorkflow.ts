@@ -180,6 +180,21 @@ const PACKS: Record<string, SpecialtyWorkflowPack> = {
     { key: "breed", label: "Breed", placeholder: "e.g. Indie, Labrador, Persian" },
     { key: "ownerName", label: "Owner (guardian contact)", placeholder: "Person who brings the animal" },
   ]),
+  homeopathy: medicalPack("Homeopathy", [
+    {
+      key: "homeoCaseType",
+      label: "Case type",
+      type: "select",
+      options: ["Constitutional Chronic", "Acute / Seasonal", "Follow-up (Second Rx)", "Mother Tincture / Biochemic"],
+    },
+    {
+      key: "thermalReaction",
+      label: "Thermal reaction",
+      type: "select",
+      options: ["Chilly", "Hot", "Ambithermal", "Unknown"],
+    },
+    { key: "modalitiesHint", label: "Key modalities (< / >)", placeholder: "e.g. < damp cold, morning; > warmth, pressure" },
+  ]),
   gynecology: medicalPack("Gynecology", [
     {
       key: "gynaeVisitCategory",
@@ -476,6 +491,7 @@ export const PRACTICE_SPECIALTIES: string[] = [
   "Cardiology",
   "Pediatrics",
   "Veterinary",
+  "Homeopathy",
   "Dermatology",
   "Orthopedics",
   "Physiotherapy & Rehabilitation",
@@ -513,6 +529,7 @@ export function resolveRxModule(specialty?: string | null): PolyclinicSpecialty 
   if (s.includes("ortho")) return "Orthopedics";
   if (s.includes("pediatr") || s.includes("paediatr")) return "Pediatrics";
   if (s.includes("veterinar") || s === "vet" || /\bvet\b/.test(s)) return "Veterinary";
+  if (s.includes("homeopath") || s.includes("homoeopath") || /\bbhms\b/.test(s)) return "Homeopathy";
   if (s.includes("eye") || s.includes("ophthal")) return "Ophthalmology";
   if (s.includes("dent") || s.includes("oral")) return "Dental Surgery";
   if (s.includes("gyn") || s.includes("obstet")) return "Gynecology";
@@ -547,6 +564,9 @@ export function registrationSpecialty(
   const text = String(raw ?? "").trim();
   if (resolveRxModule(text) === "Veterinary") {
     return { ok: true, packId: "gp", moduleLabel: "Veterinary" };
+  }
+  if (resolveRxModule(text) === "Homeopathy") {
+    return { ok: true, packId: "gp", moduleLabel: "Homeopathy" };
   }
   const mapped = persistSpecialtyPackId(text || "General Medicine", { required: true });
   if (!mapped.ok) return { ok: false, error: mapped.error || "Unknown specialty" };

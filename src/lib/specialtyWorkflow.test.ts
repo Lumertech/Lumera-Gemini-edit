@@ -136,6 +136,23 @@ describe("specialty workflow packs", () => {
     assert.equal(resolveRxModule("gp"), "General Medicine");
     assert.equal(resolveRxModule("Veterinary"), "Veterinary");
     assert.equal(resolveRxModule("vet"), "Veterinary");
+    assert.equal(resolveRxModule("Homeopathy"), "Homeopathy");
+    assert.equal(resolveRxModule("Homoeopathy"), "Homeopathy");
+    assert.equal(resolveRxModule("BHMS"), "Homeopathy");
+  });
+
+  it("keeps homeopathy on the gp pack with classical case-taking intake fields", () => {
+    const hom = workflowForUser(fakeUser("homeopathy@lumera.me", "gp"));
+    assert.equal(hom.id, "gp");
+    assert.equal(hom.kind, "medical");
+    assert.equal(hom.rxModule, "Homeopathy");
+    assert.equal(clinicianRxSpecialty(fakeUser("homeopathy@lumera.me", "gp")), "Homeopathy");
+    const registered = registrationSpecialty("Homeopathy");
+    assert.equal(registered.ok, true);
+    if (registered.ok) {
+      assert.equal(registered.packId, "gp");
+      assert.equal(registered.moduleLabel, "Homeopathy");
+    }
   });
 
   it("keeps veterinary on the gp pack, with animal intake fields", () => {

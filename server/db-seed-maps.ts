@@ -592,6 +592,7 @@ export const PRESCRIPTION_SPECIALTY_KEYS = [
   "dermatologyAssessment",
   "pediatricAssessment",
   "veterinaryAssessment",
+  "homeopathyAssessment",
   "orthopedicAssessment",
   "ophthalmologyAssessment",
   "dentalAssessment",

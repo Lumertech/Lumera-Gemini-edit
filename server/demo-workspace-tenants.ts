@@ -17,6 +17,10 @@ export const VETERINARY_DEMO_TENANT_ID = "tenant-demo-veterinary";
 export const VETERINARY_DEMO_SLUG = "veterinary-practice";
 export const VETERINARY_DEMO_NAME = "Paws & Claws Veterinary Clinic";
 
+export const HOMEOPATHY_DEMO_TENANT_ID = "tenant-demo-homeopathy";
+export const HOMEOPATHY_DEMO_SLUG = "homeopathy-practice";
+export const HOMEOPATHY_DEMO_NAME = "Hahnemann Classical Homoeopathy Clinic";
+
 /** doctor@ + front desk share one Individual workspace. */
 const INDIVIDUAL_SHARED_EMAILS = new Set([
   "doctor@lumera.me",
@@ -73,6 +77,14 @@ export function demoWorkspaceForEmail(email?: string | null): DemoWorkspace | nu
       tenantId: VETERINARY_DEMO_TENANT_ID,
       slug: VETERINARY_DEMO_SLUG,
       name: VETERINARY_DEMO_NAME,
+      practiceType: "individual",
+    };
+  }
+  if (key === "homeopathy@lumera.me") {
+    return {
+      tenantId: HOMEOPATHY_DEMO_TENANT_ID,
+      slug: HOMEOPATHY_DEMO_SLUG,
+      name: HOMEOPATHY_DEMO_NAME,
       practiceType: "individual",
     };
   }

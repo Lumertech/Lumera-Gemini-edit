@@ -355,7 +355,20 @@ export const INDIAN_DRUG_DATABASE = [
   { drugName: 'Vitamin D3 60,000 IU (Calcirol / Uprise-D3)', composition: 'Cholecalciferol 60,000 IU', form: 'Capsule', defaultDose: '60,000 IU', frequency: 'Once a week', timing: 'With Food', defaultDuration: 8, category: 'Vitamin Supplement' },
   { drugName: 'Methylcobalamin + Alpha Lipoic Acid (Neurobion Forte / Nurokind)', composition: 'Mecobalamin 1500mcg + ALA 100mg + Benfotiamine', form: 'Tablet', defaultDose: '1 Tablet', frequency: '0-0-1', timing: 'After Food', defaultDuration: 30, category: 'Neurotropic Vitamin' },
   { drugName: 'Calcium + Vitamin D3 (Shelcal 500)', composition: 'Calcium Carbonate 500mg + Vitamin D3 250 IU', form: 'Tablet', defaultDose: '500 mg', frequency: '0-0-1', timing: 'After Food', defaultDuration: 30, category: 'Mineral Supplement' },
-  { drugName: 'Ferrous Ascorbate + Folic Acid (Orofer-XT)', composition: 'Elemental Iron 100mg + Folic Acid 1.5mg', form: 'Tablet', defaultDose: '1 Tablet', frequency: '1-0-0', timing: 'After Food', defaultDuration: 30, category: 'Hematinic' }
+  { drugName: 'Ferrous Ascorbate + Folic Acid (Orofer-XT)', composition: 'Elemental Iron 100mg + Folic Acid 1.5mg', form: 'Tablet', defaultDose: '1 Tablet', frequency: '1-0-0', timing: 'After Food', defaultDuration: 30, category: 'Hematinic' },
+
+  // Homoeopathic Pharmacopoeia of India (HPI) — Polychrests, Biochemic Tissue Salts & Mother Tinctures
+  { drugName: 'Arsenicum Album 30C (HPI Globules #30)', composition: 'Arsenicum Album 30CH medicated cane-sugar globules', form: 'Tablet', defaultDose: '4 Globules', frequency: '1-0-1', timing: 'Empty Stomach', defaultDuration: 7, category: 'Homoeopathic Polychrest' },
+  { drugName: 'Pulsatilla Nigricans 200C (HPI Globules #30)', composition: 'Pulsatilla Nigricans 200CH medicated globules', form: 'Tablet', defaultDose: '4 Globules', frequency: 'Once a week', timing: 'Empty Stomach', defaultDuration: 21, category: 'Homoeopathic Polychrest' },
+  { drugName: 'Sulphur 200C (HPI Constitutional Dose)', composition: 'Sulphur 200CH medicated globules (1 Dram)', form: 'Tablet', defaultDose: '4 Globules', frequency: 'Once a week', timing: 'Empty Stomach', defaultDuration: 14, category: 'Homoeopathic Polychrest' },
+  { drugName: 'Natrum Muriaticum 1M (HPI Single Packet)', composition: 'Natrum Muriaticum 1000CH Sac Lac dose', form: 'Tablet', defaultDose: '1 Packet Stat', frequency: 'Once a week', timing: 'Empty Stomach', defaultDuration: 28, category: 'Homoeopathic Constitutional' },
+  { drugName: 'Lycopodium Clavatum 200C (HPI Globules #40)', composition: 'Lycopodium Clavatum 200CH medicated globules', form: 'Tablet', defaultDose: '4 Globules', frequency: 'Once a week', timing: 'Empty Stomach', defaultDuration: 14, category: 'Homoeopathic Polychrest' },
+  { drugName: 'Rhus Toxicodendron 200C (HPI Globules #30)', composition: 'Rhus Toxicodendron 200CH medicated globules', form: 'Tablet', defaultDose: '4 Globules', frequency: '1-0-1', timing: 'Before Food', defaultDuration: 10, category: 'Homoeopathic Polychrest' },
+  { drugName: 'Nux Vomica 30C (HPI Globules #30)', composition: 'Nux Vomica 30CH medicated globules', form: 'Tablet', defaultDose: '4 Globules', frequency: '0-0-1', timing: 'At Bedtime', defaultDuration: 10, category: 'Homoeopathic Polychrest' },
+  { drugName: 'Calcarea Phosphorica 6X (Schuessler Biochemic)', composition: 'Calcarea Phosphorica 6X trituration tablets (HPI)', form: 'Tablet', defaultDose: '4 Tablets', frequency: '1-0-1', timing: 'Before Food', defaultDuration: 30, category: 'Biochemic Tissue Salt' },
+  { drugName: 'Kali Phosphoricum 6X (Schuessler Biochemic)', composition: 'Kali Phosphoricum 6X trituration tablets (HPI)', form: 'Tablet', defaultDose: '4 Tablets', frequency: '1-0-1', timing: 'Before Food', defaultDuration: 21, category: 'Biochemic Tissue Salt' },
+  { drugName: 'Berberis Vulgaris Q (Mother Tincture — HPI)', composition: 'Berberis Vulgaris Ø standardized HPI hydro-alcoholic tincture', form: 'Drops', defaultDose: '15 Drops in 1/2 cup water', frequency: '1-0-1', timing: 'Before Food', defaultDuration: 15, category: 'Homoeopathic Mother Tincture' },
+  { drugName: 'Saccharum Lactis / Phytum (Placebo Globules #40)', composition: 'Unmedicated pharmaceutical globules #40 (2 Dram)', form: 'Tablet', defaultDose: '4 Globules', frequency: '1-0-1', timing: 'Before Food', defaultDuration: 14, category: 'Homoeopathic Vehicle' }
 ];
 
 export const STANDARD_LAB_TESTS: LabTestItem[] = [
@@ -1342,6 +1355,171 @@ export const RX_PRESETS = [
       dewormingProductAndDose: 'Praziquantel + Pyrantel + Febantel 1 tab/10 kg dispensed',
       ectoparasiteProphylaxis: 'Isoxazoline tick/flea chewable active',
       dietaryRegimen: 'Weight-calibrated adult maintenance nutrition + daily dental chew'
+    }
+  },
+  // Classical Homeopathy (AYUSH / NCH / CCRH) Presets
+  {
+    id: 'preset-homeo-allergic-rhinitis',
+    specialty: 'Homeopathy' as PolyclinicSpecialty,
+    name: 'Constitutional Allergic Rhinitis & Dust Bronchospasm (Arsenicum Album / Natrum Sulph)',
+    diagnosis: 'Perennial Allergic Rhinitis with Atopic Bronchial Hyper-responsiveness',
+    icd10: 'J30.4',
+    chiefComplaints: ['Paroxysmal morning sneezing, burning excoriating watery coryza < cold air & AC draft, > warm drinks'],
+    medicines: [
+      { id: 'm-hom-1', drugName: 'Arsenicum Album 200C (HPI — Globules #30)', composition: 'Arsenicum Album 200CH medicated cane-sugar globules', form: 'Tablet' as const, dosage: '4 Globules', frequency: 'Once a week' as const, timing: 'Empty Stomach' as const, durationDays: 14, instructions: 'Take 4 globules early morning on clean tongue Day 1 & Day 8; do not touch pills with bare fingers' },
+      { id: 'm-hom-2', drugName: 'Natrum Sulphuricum 6X (Schuessler Biochemic)', composition: 'Natrum Sulphuricum 6X trituration tablets (HPI)', form: 'Tablet' as const, dosage: '4 Tablets', frequency: '1-0-1' as const, timing: 'Before Food' as const, durationDays: 14, instructions: 'Dissolve 4 tablets in 1 tsp lukewarm water morning & evening for damp-weather hydrogenoid tendency' },
+      { id: 'm-hom-3', drugName: 'Saccharum Lactis / Phytum (Globules #40)', composition: 'Unmedicated pharmaceutical globules #40 (2 Dram)', form: 'Tablet' as const, dosage: '4 Globules', frequency: '1-0-1' as const, timing: 'Before Food' as const, durationDays: 14, instructions: '4 globules twice daily on non-constitutional days; keep 30-min gap before & after meals' }
+    ],
+    labTests: [
+      { id: 'lab-hom-1', testName: 'Complete Blood Count (CBC) with Absolute Eosinophil Count (AEC) & Total Serum IgE', category: 'Hematology' as const, price: 750 }
+    ],
+    advice: [
+      'Maintain 30-minute clean-tongue interval before and after taking homoeopathic globules',
+      'Avoid chilled refrigerated water, ice cream, raw onion/garlic, strong coffee, and camphor/menthol inhalers',
+      'Warm saline steam inhalation without menthol crystals at bedtime'
+    ],
+    homeopathyAssessment: {
+      clinicalMode: 'Constitutional & Chronic Case' as const,
+      thermalReaction: 'Chilly' as const,
+      predominantMiasm: 'Tubercular (Pseudo-Psora)' as const,
+      susceptibilityLevel: 'High (Sensitive)' as const,
+      constitutionTemperament: 'Fastidious, neat, anxious disposition; lean chilly build',
+      mentalGenerals: 'Fastidious about order, anxious restlessness after midnight, sensitive to disorder',
+      physicalGenerals: 'Markedly chilly; burning nasal discharge relieved by warmth; sips warm water frequently',
+      desiresAndAversions: 'Desires warm drinks & sour lemon; aversion to chilled foods',
+      repertorySystem: "Kent's Repertory" as const,
+      repertorialRubrics: [
+        '[Mind] Fastidious, anxious restlessness, wants company',
+        '[Generals] Chilly patient; lack of vital heat; < damp cold weather',
+        '[Nose] Coryza, acrid burning discharge, > warmth'
+      ],
+      totalityAndSimillimum: 'Arsenicum Album covers chilly thermal state + acrid burning coryza > warmth + fastidious mental totality',
+      selectedSimillimum: 'Arsenicum Album',
+      potencyAndScale: '200C (Centesimal)' as const,
+      dispensingVehicle: 'Cane Sugar Globules #30 (1 Dram)' as const,
+      repetitionSchedule: 'Weekly constitutional dose + Sac Lac BD'
+    }
+  },
+  {
+    id: 'preset-homeo-pcos-constitutional',
+    specialty: 'Homeopathy' as PolyclinicSpecialty,
+    name: 'PCOS & Delayed Menstrual Cycles — Constitutional Pulsatilla 200C',
+    diagnosis: 'Polycystic Ovarian Syndrome (PCOS) with Oligomenorrhea',
+    icd10: 'E28.2',
+    chiefComplaints: ['Delayed irregular menses (45–55 day cycles) with scanty changeable flow & premenstrual tearfulness'],
+    medicines: [
+      { id: 'm-hom-pcos-1', drugName: 'Pulsatilla Nigricans 200C (HPI — Globules #30)', composition: 'Pulsatilla Nigricans 200CH medicated globules', form: 'Tablet' as const, dosage: '4 Globules', frequency: 'Once a week' as const, timing: 'Empty Stomach' as const, durationDays: 28, instructions: '4 globules early morning empty stomach every Sunday; pause during active menstrual flow' },
+      { id: 'm-hom-pcos-2', drugName: 'Saccharum Lactis / Phytum (Globules #40)', composition: 'Unmedicated pharmaceutical globules #40 (2 Dram)', form: 'Tablet' as const, dosage: '4 Globules', frequency: '1-0-1' as const, timing: 'Before Food' as const, durationDays: 28, instructions: '4 pills morning & night on clean tongue' }
+    ],
+    labTests: [
+      { id: 'lab-7', testName: 'Thyroid Profile (TSH, Free T4), Fasting Insulin & Pelvic USG for Ovarian Volume', category: 'Biochemistry' as const, price: 1450 }
+    ],
+    advice: [
+      '40 minutes brisk evening walk in open air + low-glycemic home-cooked diet (millets, sprouts, minimal refined sugar)',
+      'Avoid raw onion/garlic, strong coffee & camphorated balms within 30 minutes of doses'
+    ],
+    homeopathyAssessment: {
+      clinicalMode: 'Constitutional & Chronic Case' as const,
+      thermalReaction: 'Chilly yet wants open air' as const,
+      predominantMiasm: 'Psoro-Sycotic' as const,
+      susceptibilityLevel: 'Moderate' as const,
+      mentalGenerals: 'Mild, affectionate, easily moved to tears when narrating symptoms; > sympathetic consolation',
+      physicalGenerals: 'Thirstless with dry mouth; intolerably warm in closed rooms; craves open breeze',
+      desiresAndAversions: 'Aversion to rich fatty food & warm milk; craves creamy sweets',
+      repertorySystem: 'Synthesis / RadarOpus' as const,
+      repertorialRubrics: [
+        '[Mind] Mild, yielding, tearful disposition; > consolation & open air',
+        '[Stomach] Thirstless with dry mouth / sips small quantities of warm water',
+        '[Female] Menses late, scanty, changeable < warm room'
+      ],
+      totalityAndSimillimum: 'Pulsatilla 200C matches thirstlessness + open-air amelioration + mild tearful temperament',
+      selectedSimillimum: 'Pulsatilla Nigricans',
+      potencyAndScale: '200C (Centesimal)' as const,
+      dispensingVehicle: 'Cane Sugar Globules #30 (1 Dram)' as const
+    }
+  },
+  {
+    id: 'preset-homeo-migraine-second-rx',
+    specialty: 'Homeopathy' as PolyclinicSpecialty,
+    name: 'Chronic Sun-Migraine Follow-Up — Kent Obs. 4 (Sac Lac Wait & Watch)',
+    diagnosis: 'Chronic Migraine without Aura — Curative Response on Natrum Mur 1M',
+    icd10: 'G43.0',
+    chiefComplaints: ['4-week follow-up: migraine frequency dropped from 3/week to 0 episodes; sleep & mood markedly calmer'],
+    medicines: [
+      { id: 'm-hom-fu-1', drugName: 'Saccharum Lactis / Phytum (Globules #40 — 2 Dram)', composition: 'Pharmaceutical lactose/sucrose vehicle — Wait & Watch per Organon §245', form: 'Tablet' as const, dosage: '4 Globules', frequency: '1-0-1' as const, timing: 'Before Food' as const, durationDays: 21, instructions: 'Continue 4 globules morning & night; constitutional remedy is still acting curatively' },
+      { id: 'm-hom-fu-2', drugName: 'Kali Phosphoricum 6X (Schuessler Biochemic)', composition: 'Kali Phosphoricum 6X trituration tablets (HPI)', form: 'Tablet' as const, dosage: '4 Tablets', frequency: '0-0-1' as const, timing: 'At Bedtime' as const, durationDays: 21, instructions: '4 tablets dissolved on tongue at bedtime for restorative sleep during exam/office workload' }
+    ],
+    labTests: [],
+    advice: [
+      'Do not repeat Natrum Mur 1M while general energy, sleep, and headache-free interval continue improving',
+      'Maintain morning hydration and sun protection during peak 11 AM–3 PM commute'
+    ],
+    homeopathyAssessment: {
+      clinicalMode: 'Follow-Up & Second Prescription' as const,
+      thermalReaction: 'Hot' as const,
+      predominantMiasm: 'Psora' as const,
+      kentObservation: 'Obs. 4 — Steady Recovery without Aggravation (Ideal)' as const,
+      heringsLawDirection: 'Mental & Sleep Generals Improved First' as const,
+      secondPrescriptionAction: 'Wait & Watch — Sac Lac (Placebo)' as const,
+      remedyRelationshipNote: 'Prior Natrum Mur 1M acting smoothly; Ignatia is acute analogue, Sepia follows well if needed later',
+      selectedSimillimum: 'Natrum Muriaticum (Prior 1M Active — On Sac Lac)',
+      potencyAndScale: '1M (1000C)' as const,
+      dispensingVehicle: 'Cane Sugar Globules #40 (2 Dram)' as const
+    }
+  },
+  {
+    id: 'preset-homeo-monsoon-acute-rhus',
+    specialty: 'Homeopathy' as PolyclinicSpecialty,
+    name: 'Acute Monsoon Drenching Myalgia & Joint Stiffness (Rhus Tox 200C)',
+    diagnosis: 'Acute Post-Drenching Myofascial & Articular Stiffness',
+    icd10: 'M79.1',
+    chiefComplaints: ['Acute lumbar & knee stiffness after getting wet in monsoon rain; < first motion & rest, > continued walking & hot bath'],
+    medicines: [
+      { id: 'm-hom-ac-1', drugName: 'Rhus Toxicodendron 200C (HPI — Globules #30)', composition: 'Rhus Toxicodendron 200CH medicated globules', form: 'Tablet' as const, dosage: '4 Globules', frequency: '1-0-1' as const, timing: 'Empty Stomach' as const, durationDays: 7, instructions: '4 globules morning & night on clean tongue; reduce to once daily once morning stiffness clears' }
+    ],
+    labTests: [],
+    advice: [
+      'Hot water fomentation (without camphor/menthol pain balm!) over lower back & knees twice daily',
+      'Gentle indoor walking; avoid cold damp floor sitting'
+    ],
+    homeopathyAssessment: {
+      clinicalMode: 'Acute & Seasonal Prescribing' as const,
+      thermalReaction: 'Chilly' as const,
+      ailmentsFromCausation: 'Getting drenched in monsoon rain while perspiring during two-wheeler commute',
+      locationAndSensation: 'Fibrous ligaments & lumbar fascia — tearing stiffness on rising from seat',
+      modalitiesAggravation: '< Getting wet, damp cold weather, initial motion on waking, prolonged rest',
+      modalitiesAmelioration: '> Continued motion, dry heat / hot shower, warm wrapping',
+      concomitantSymptoms: 'Restlessness in bed, triangular red tip of tongue',
+      allopathicRedFlagTriage: 'Afebrile (98.4°F), no neurological deficit or joint effusion'
+    }
+  },
+  {
+    id: 'preset-homeo-renal-berberis-q',
+    specialty: 'Homeopathy' as PolyclinicSpecialty,
+    name: 'Non-Obstructive 4mm Renal Calculus & Uric Acid Diathesis (Berberis Vulgaris Q + Lycopodium)',
+    diagnosis: 'Left Non-Obstructive Lower Calyceal Microlith (4.2 mm) with Lithic Diathesis',
+    icd10: 'N20.0',
+    chiefComplaints: ['Radiating left flank ache to groin with bubbling sensation in lumbar region & brick-dust urinary sediment'],
+    medicines: [
+      { id: 'm-hom-q-1', drugName: 'Berberis Vulgaris Q (Mother Tincture — HPI 30 mL)', composition: 'Berberis Vulgaris Ø standardized HPI hydro-alcoholic tincture', form: 'Drops' as const, dosage: '15 Drops in 1/2 cup lukewarm water', frequency: '1-0-1' as const, timing: 'Before Food' as const, durationDays: 21, instructions: '15 drops in half cup lukewarm water morning & evening 30 min before meals' },
+      { id: 'm-hom-q-2', drugName: 'Lycopodium Clavatum 200C (HPI — Globules #30)', composition: 'Lycopodium Clavatum 200CH medicated globules', form: 'Tablet' as const, dosage: '4 Globules', frequency: 'Once a week' as const, timing: 'Empty Stomach' as const, durationDays: 21, instructions: '4 globules early morning once weekly as constitutional anti-lithic remedy' }
+    ],
+    labTests: [
+      { id: 'lab-8', testName: 'Urine Routine & Microscopy + Serum Creatinine & Uric Acid + USG KUB Follow-up', category: 'Pathology' as const, price: 1150 }
+    ],
+    advice: [
+      'Ensure 2.8 to 3.0 liters of oral water intake daily (barley water / lemon water encouraged)',
+      'Report immediately if high-grade fever with chills, anuria, or intractable vomiting occurs (obstructive red flag)'
+    ],
+    homeopathyAssessment: {
+      clinicalMode: 'Mother Tincture, Biochemic & Dispensing' as const,
+      thermalReaction: 'Ambithermal' as const,
+      predominantMiasm: 'Sycosis' as const,
+      selectedSimillimum: 'Lycopodium Clavatum + Berberis Vulgaris Q',
+      potencyAndScale: 'Q (Mother Tincture — HPI)' as const,
+      dispensingVehicle: 'Mother Tincture Dropper (30 mL Sealed HPI)' as const,
+      repetitionSchedule: 'Berberis Vulgaris Q 15 drops BD in warm water + Lycopodium 200C weekly',
+      adjuvantMotherTinctureOrBiochemic: 'Berberis Vulgaris Q 30 mL HPI dropper dispensed'
     }
   }
 ];

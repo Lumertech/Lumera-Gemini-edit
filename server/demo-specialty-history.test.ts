@@ -439,5 +439,90 @@ describe("specialty-wise India history taking and >=5 dummy patients for all dem
     const vetConvs = (waRes.json.conversations || []) as Array<{ id: string; preferredLanguage?: string }>;
     assert.ok(vetConvs.length >= 4, `Expected >= 4 Veterinary WhatsApp threads, got ${vetConvs.length}`);
   });
+
+  it("populates full Homeopathy (homeopathy@lumera.me) 7-patient workspace, 4-mode Classical & HPI Rx, labs, invoices, and multilingual WhatsApp", async () => {
+    const hom = await login("homeopathy@lumera.me");
+    assert.equal(hom.user.tenantId, "tenant-demo-homeopathy");
+
+    // 1. >= 7 patients including shared-mobile family household (Pallavi + Advait Deshpande)
+    const patRes = await jsonRequest(port, "GET", "/api/patients", undefined, hom.auth);
+    assert.equal(patRes.status, 200);
+    const homPatients = (patRes.json.patients || []) as Array<{
+      id: string;
+      name: string;
+      phone: string;
+      relationshipToHolder?: string;
+    }>;
+    assert.ok(homPatients.length >= 7, `Expected >= 7 patients for homeopathy@lumera.me, got ${homPatients.length}`);
+    const deshpandeFamily = homPatients.filter((p) => p.phone.replace(/\D/g, "").endsWith("9823155440"));
+    assert.equal(deshpandeFamily.length, 2, "Mother + child shared-mobile family must have 2 distinct charts");
+
+    // 2. >= 6 Today OPD Appointments for Dr. Aarav Kulkarni (doc-persona-homeo)
+    const aptRes = await jsonRequest(port, "GET", "/api/appointments", undefined, hom.auth);
+    assert.equal(aptRes.status, 200);
+    const homVisits = ((aptRes.json.appointments || []) as Array<{ id: string; doctorId: string }>).filter(
+      (a) => a.doctorId === "doc-persona-homeo"
+    );
+    assert.ok(homVisits.length >= 6, `Expected >= 6 OPD visits for doc-persona-homeo, got ${homVisits.length}`);
+
+    // 3. >= 7 Signed 4-Mode Homeopathy Prescriptions covering all 4 clinical modes
+    const rxRes = await jsonRequest(port, "GET", "/api/prescriptions", undefined, hom.auth);
+    assert.equal(rxRes.status, 200);
+    const homRxs = ((rxRes.json.prescriptions || []) as Array<{
+      id: string;
+      doctorId: string;
+      homeopathyAssessment?: {
+        clinicalMode?: string;
+        thermalReaction?: string;
+        predominantMiasm?: string;
+        selectedSimillimum?: string;
+      };
+    }>).filter((rx) => rx.doctorId === "doc-persona-homeo");
+    assert.ok(homRxs.length >= 7, `Expected >= 7 Homeopathy prescriptions, got ${homRxs.length}`);
+
+    const homModes = new Set(homRxs.map((rx) => rx.homeopathyAssessment?.clinicalMode));
+    assert.ok(homModes.has("Constitutional & Chronic Case"));
+    assert.ok(homModes.has("Acute & Seasonal Prescribing"));
+    assert.ok(homModes.has("Follow-Up & Second Prescription"));
+    assert.ok(homModes.has("Mother Tincture, Biochemic & Dispensing"));
+
+    const restoredHom = restoreRxDraft({
+      diagnosis: "Perennial Allergic Rhinitis",
+      homeopathyAssessment: {
+        clinicalMode: "Constitutional & Chronic Case",
+        thermalReaction: "Chilly",
+        predominantMiasm: "Tubercular (Pseudo-Psora)",
+        selectedSimillimum: "Arsenicum Album",
+        potencyAndScale: "200C (Centesimal)",
+      },
+    });
+    assert.equal(restoredHom?.homeopathyAssessment?.selectedSimillimum, "Arsenicum Album");
+    assert.equal(restoredHom?.homeopathyAssessment?.thermalReaction, "Chilly");
+
+    // 4. >= 5 Correlated Pathology / Allergy / Endocrine Lab Reports
+    const labsRes = await jsonRequest(port, "GET", "/api/lab-reports", undefined, hom.auth);
+    assert.equal(labsRes.status, 200);
+    const homLabs = (labsRes.json.labReports || []) as Array<{ id: string }>;
+    assert.ok(homLabs.length >= 5, `Expected >= 5 Homeopathy lab reports, got ${homLabs.length}`);
+
+    // 5. >= 5 Consultation & HPI Dispensing Invoices & positive today revenue
+    const invRes = await jsonRequest(port, "GET", "/api/invoices", undefined, hom.auth);
+    assert.equal(invRes.status, 200);
+    const homInvoices = ((invRes.json.invoices || []) as Array<{
+      id: string;
+      consultingDoctorId?: string;
+    }>).filter((inv) => inv.consultingDoctorId === "doc-persona-homeo");
+    assert.ok(homInvoices.length >= 5, `Expected >= 5 Homeopathy invoices, got ${homInvoices.length}`);
+
+    const revRes = await jsonRequest(port, "GET", "/api/billing/revenue", undefined, hom.auth);
+    assert.equal(revRes.status, 200);
+    assert.ok(Number(revRes.json.today) > 0, `Expected positive today Homeopathy revenue, got ${String(revRes.json.today)}`);
+
+    // 6. >= 4 Multilingual WhatsApp Conversations
+    const waRes = await jsonRequest(port, "GET", "/api/whatsapp/conversations", undefined, hom.auth);
+    assert.equal(waRes.status, 200);
+    const homConvs = (waRes.json.conversations || []) as Array<{ id: string }>;
+    assert.ok(homConvs.length >= 4, `Expected >= 4 Homeopathy WhatsApp threads, got ${homConvs.length}`);
+  });
 });
 

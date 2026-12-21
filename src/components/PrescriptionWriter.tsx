@@ -56,6 +56,7 @@ import {
   DentalAssessment,
   GynecologyAssessment,
   VeterinaryAssessment,
+  HomeopathyAssessment,
   EntAssessment,
   NeurologyAssessment,
   SpecialtyHistoryData,
@@ -77,6 +78,7 @@ import { CardiologyRxModule } from './specialty-rx/CardiologyRxModule';
 import { DermatologyRxModule } from './specialty-rx/DermatologyRxModule';
 import { PediatricsRxModule } from './specialty-rx/PediatricsRxModule';
 import { VeterinaryRxModule, defaultVeterinaryAssessment } from './specialty-rx/VeterinaryRxModule';
+import { HomeopathyRxModule, defaultHomeopathyAssessment } from './specialty-rx/HomeopathyRxModule';
 import { OrthopedicsRxModule } from './specialty-rx/OrthopedicsRxModule';
 import { OphthalmologyRxModule } from './specialty-rx/OphthalmologyRxModule';
 import { DentalSurgeryRxModule } from './specialty-rx/DentalSurgeryRxModule';
@@ -382,6 +384,10 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
       })
   );
 
+  const [homeopathyAssessment, setHomeopathyAssessment] = useState<HomeopathyAssessment>(
+    () => formSeed.homeopathyAssessment || defaultHomeopathyAssessment()
+  );
+
   const householdPeers = React.useMemo(
     () =>
       (allPatients || []).filter(
@@ -501,6 +507,15 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
       }));
       setSavedModuleKeys((prev) =>
         prev.includes('veterinaryAssessment') ? prev : [...prev, 'veterinaryAssessment']
+      );
+    }
+    if (preset.homeopathyAssessment) {
+      setHomeopathyAssessment((prev) => ({
+        ...prev,
+        ...preset.homeopathyAssessment,
+      }));
+      setSavedModuleKeys((prev) =>
+        prev.includes('homeopathyAssessment') ? prev : [...prev, 'homeopathyAssessment']
       );
     }
     if (preset.entAssessment) setEntAssessment(preset.entAssessment);
@@ -651,6 +666,7 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
     if (formSeed.dentalAssessment) keys.push('dentalAssessment');
     if (formSeed.gynecologyAssessment) keys.push('gynecologyAssessment');
     if (formSeed.veterinaryAssessment) keys.push('veterinaryAssessment');
+    if (formSeed.homeopathyAssessment) keys.push('homeopathyAssessment');
     return keys;
   });
   const skipInitialAutosave = React.useRef(true);
@@ -709,6 +725,7 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
     dentalAssessment: keepModule('dentalAssessment', activeSpecialty === 'Dental Surgery') ? dentalAssessment : undefined,
     gynecologyAssessment: keepModule('gynecologyAssessment', activeSpecialty === 'Gynecology') ? gynecologyAssessment : undefined,
     veterinaryAssessment: keepModule('veterinaryAssessment', activeSpecialty === 'Veterinary') ? veterinaryAssessment : undefined,
+    homeopathyAssessment: keepModule('homeopathyAssessment', activeSpecialty === 'Homeopathy') ? homeopathyAssessment : undefined,
     entAssessment: keepModule('entAssessment', activeSpecialty === 'ENT') ? entAssessment : undefined,
     neurologyAssessment: keepModule('neurologyAssessment', activeSpecialty === 'Neurology') ? neurologyAssessment : undefined,
     specialtyHistory: specialtyHistory ? { ...specialtyHistory, specialty: activeSpecialty } : undefined,
@@ -761,6 +778,7 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
     dentalAssessment,
     gynecologyAssessment,
     veterinaryAssessment,
+    homeopathyAssessment,
     entAssessment,
     neurologyAssessment,
     specialtyHistory,
@@ -877,6 +895,7 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
       setDentalAssessment(mapped.dentalAssessment || dentalAssessment);
       setGynecologyAssessment(mapped.gynecologyAssessment || gynecologyAssessment);
       setVeterinaryAssessment(mapped.veterinaryAssessment || veterinaryAssessment);
+      setHomeopathyAssessment(mapped.homeopathyAssessment || homeopathyAssessment);
       setEntAssessment(mapped.entAssessment || entAssessment);
       setNeurologyAssessment(mapped.neurologyAssessment || neurologyAssessment);
       if (mapped.specialtyHistory) setSpecialtyHistory(mapped.specialtyHistory);
@@ -890,6 +909,7 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
       if (mapped.dentalAssessment) keys.push('dentalAssessment');
       if (mapped.gynecologyAssessment) keys.push('gynecologyAssessment');
       if (mapped.veterinaryAssessment) keys.push('veterinaryAssessment');
+      if (mapped.homeopathyAssessment) keys.push('homeopathyAssessment');
       if (mapped.entAssessment) keys.push('entAssessment');
       if (mapped.neurologyAssessment) keys.push('neurologyAssessment');
       setSavedModuleKeys(keys);
@@ -934,6 +954,7 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
           dentalAssessment: mapped.dentalAssessment,
           gynecologyAssessment: mapped.gynecologyAssessment,
           veterinaryAssessment: mapped.veterinaryAssessment,
+          homeopathyAssessment: mapped.homeopathyAssessment,
           aiSource: mapped.aiSource,
           aiGeneratedAt: mapped.aiGeneratedAt,
           transcriptHash: mapped.transcriptHash,
@@ -1420,6 +1441,35 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
         <NeurologyRxModule
           assessment={neurologyAssessment}
           onChange={(newAss) => setNeurologyAssessment(newAss)}
+        />
+      )}
+
+      {activeSpecialty === 'Homeopathy' && (
+        <HomeopathyRxModule
+          assessment={homeopathyAssessment}
+          onChange={(nextAss) => {
+            setHomeopathyAssessment(nextAss);
+            setSavedModuleKeys((prev) =>
+              prev.includes('homeopathyAssessment') ? prev : [...prev, 'homeopathyAssessment']
+            );
+          }}
+          onAddDispensedRemedy={(rem) => {
+            touchAiField('medicines');
+            setMedicines((prev) => [
+              ...prev,
+              {
+                id: 'med-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                drugName: rem.drugName,
+                composition: rem.composition,
+                dosage: rem.dosage,
+                form: rem.form,
+                frequency: rem.frequency,
+                timing: rem.timing,
+                durationDays: rem.durationDays,
+                instructions: rem.instructions,
+              },
+            ]);
+          }}
         />
       )}
 
@@ -2620,6 +2670,105 @@ export const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({
                   {veterinaryAssessment.biteQuarantineStatus && veterinaryAssessment.biteQuarantineStatus !== 'Not Applicable' && (
                     <span className="text-rose-800 font-bold"><strong>Bite Log:</strong> {veterinaryAssessment.biteQuarantineStatus}</span>
                   )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* MODE-AWARE CLASSICAL HOMEOPATHY PRINT / PDF ASSESSMENT CARD */}
+        {activeSpecialty === 'Homeopathy' && homeopathyAssessment && (() => {
+          const homMode = homeopathyAssessment.clinicalMode || 'Constitutional & Chronic Case';
+          return (
+            <div className="space-y-2 pt-2 border-t border-slate-200 bg-lime-50/50 p-3.5 rounded-lg border border-lime-300 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-bold text-lime-900 uppercase tracking-wider flex items-center gap-1.5">
+                  🌿 Classical Homoeopathic Case &amp; HPI Dispensing Summary ({homMode})
+                </h4>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-lime-800 text-white">
+                  Thermal: {homeopathyAssessment.thermalReaction || 'Chilly'} • Miasm: {homeopathyAssessment.predominantMiasm || 'Psora'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-slate-700">
+                <div>
+                  <span className="font-semibold text-slate-900 block">Simillimum &amp; Potency:</span>
+                  <span className="font-bold text-lime-900">
+                    {homeopathyAssessment.selectedSimillimum || 'Individualized Remedy'}
+                    {homeopathyAssessment.potencyAndScale ? ` • ${homeopathyAssessment.potencyAndScale}` : ''}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-900 block">HPI Dispensing Vehicle:</span>
+                  <span>{homeopathyAssessment.dispensingVehicle || 'Cane Sugar Globules #30'}</span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-900 block">Repertory / Susceptibility:</span>
+                  <span>
+                    {homeopathyAssessment.repertorySystem || "Kent's Repertory"} • {homeopathyAssessment.susceptibilityLevel || 'Moderate'}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-900 block">Follow-Up / Posology:</span>
+                  <span>
+                    {homMode === 'Follow-Up & Second Prescription'
+                      ? homeopathyAssessment.secondPrescriptionAction || 'Wait & Watch — Sac Lac'
+                      : homeopathyAssessment.repetitionSchedule || 'Clean tongue 30m before food'}
+                  </span>
+                </div>
+              </div>
+
+              {homMode === 'Constitutional & Chronic Case' && (
+                <div className="bg-white p-2 rounded border border-lime-200 text-[11px] text-slate-700 space-y-1">
+                  {homeopathyAssessment.mentalGenerals && (
+                    <div><strong>Mental Generals:</strong> {homeopathyAssessment.mentalGenerals}</div>
+                  )}
+                  {homeopathyAssessment.physicalGenerals && (
+                    <div><strong>Physical Generals:</strong> {homeopathyAssessment.physicalGenerals}</div>
+                  )}
+                  {homeopathyAssessment.repertorialRubrics && homeopathyAssessment.repertorialRubrics.length > 0 && (
+                    <div><strong>Repertorial Rubrics:</strong> {homeopathyAssessment.repertorialRubrics.join(' • ')}</div>
+                  )}
+                  {homeopathyAssessment.totalityAndSimillimum && (
+                    <div><strong>Totality Basis:</strong> {homeopathyAssessment.totalityAndSimillimum}</div>
+                  )}
+                </div>
+              )}
+
+              {homMode === 'Acute & Seasonal Prescribing' && (
+                <div className="bg-white p-2 rounded border border-lime-200 text-[11px] text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+                  {homeopathyAssessment.ailmentsFromCausation && (
+                    <span><strong>Ailments From:</strong> {homeopathyAssessment.ailmentsFromCausation}</span>
+                  )}
+                  {homeopathyAssessment.locationAndSensation && (
+                    <span><strong>L-S:</strong> {homeopathyAssessment.locationAndSensation}</span>
+                  )}
+                  {homeopathyAssessment.modalitiesAggravation && (
+                    <span><strong>Worse (&lt;):</strong> {homeopathyAssessment.modalitiesAggravation}</span>
+                  )}
+                  {homeopathyAssessment.modalitiesAmelioration && (
+                    <span><strong>Better (&gt;):</strong> {homeopathyAssessment.modalitiesAmelioration}</span>
+                  )}
+                </div>
+              )}
+
+              {homMode === 'Follow-Up & Second Prescription' && (
+                <div className="bg-white p-2 rounded border border-lime-200 text-[11px] text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+                  {homeopathyAssessment.kentObservation && (
+                    <span><strong>Kent Observation:</strong> {homeopathyAssessment.kentObservation}</span>
+                  )}
+                  {homeopathyAssessment.heringsLawDirection && (
+                    <span><strong>Hering&apos;s Law:</strong> {homeopathyAssessment.heringsLawDirection}</span>
+                  )}
+                  {homeopathyAssessment.remedyRelationshipNote && (
+                    <span><strong>Relationship:</strong> {homeopathyAssessment.remedyRelationshipNote}</span>
+                  )}
+                </div>
+              )}
+
+              {homeopathyAssessment.dietaryAntidotePrecautions && homeopathyAssessment.dietaryAntidotePrecautions.length > 0 && (
+                <div className="text-[11px] text-lime-950 bg-lime-100/70 px-2.5 py-1.5 rounded border border-lime-200">
+                  <strong>Posology &amp; Antidote Precautions:</strong> {homeopathyAssessment.dietaryAntidotePrecautions.join(' • ')}
                 </div>
               )}
             </div>

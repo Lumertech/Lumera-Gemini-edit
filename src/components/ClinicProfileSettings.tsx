@@ -12,6 +12,7 @@ const SPECIALTIES: PolyclinicSpecialty[] = [
   "Cardiology",
   "Pediatrics",
   "Veterinary",
+  "Homeopathy",
   "Dermatology",
   "Orthopedics",
   "Physiotherapy & Rehabilitation",

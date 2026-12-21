@@ -24,6 +24,7 @@ import { completedSessionsForPatient, DEMO_PHYSIO_PACKAGES } from "../lib/demoPh
 import { apiFetch } from "../api/http";
 import { GynaecologyPracticeDeck } from "./GynaecologyPracticeDeck";
 import { VeterinaryPracticeDeck } from "./VeterinaryPracticeDeck";
+import { HomeopathyPracticeDeck } from "./HomeopathyPracticeDeck";
 
 interface PracticeHomeProps {
   user: AppUser;
@@ -279,6 +280,23 @@ export const PracticeHome: React.FC<PracticeHomeProps> = ({
             onSelectPatient={onSelectPatient}
             onStartConsult={onStartConsult}
             onRegisterSiblingPet={onRegisterWithPhone}
+          />
+        );
+      }
+      if (pack.rxModule === "Homeopathy") {
+        return (
+          <HomeopathyPracticeDeck
+            patients={patients}
+            appointments={doctorAppointments}
+            prescriptions={prescriptions}
+            doctor={doctor}
+            todayPendingInr={metrics.todayPending}
+            withDoctorCount={metrics.withDoctor}
+            followUpsToday={metrics.followUps}
+            onOpen={onOpen}
+            onSelectPatient={onSelectPatient}
+            onStartConsult={onStartConsult}
+            onRegisterFamilyMember={onRegisterWithPhone}
           />
         );
       }

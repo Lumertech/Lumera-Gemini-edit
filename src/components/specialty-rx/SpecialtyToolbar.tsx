@@ -1,16 +1,17 @@
 import React from 'react';
-import { 
-  Stethoscope, 
-  Activity, 
-  Heart, 
-  Sparkles, 
-  Baby, 
-  Bone, 
-  Eye, 
-  Smile, 
+import {
+  Stethoscope,
+  Activity,
+  Heart,
+  Sparkles,
+  Baby,
+  Bone,
+  Eye,
+  Smile,
   Brain,
   Ear,
   PawPrint,
+  Leaf,
   Zap,
   BookmarkPlus,
   Lock
@@ -91,6 +92,14 @@ const SPECIALTY_CONFIGS: Array<{
     badgeBg: 'bg-amber-800 text-white'
   },
   {
+    id: 'Homeopathy',
+    name: 'Classical Homeopathy (AYUSH)',
+    shortName: 'Homeopathy',
+    icon: Leaf,
+    color: 'text-lime-800 border-lime-500 bg-lime-50',
+    badgeBg: 'bg-lime-700 text-white'
+  },
+  {
     id: 'Ophthalmology',
     name: 'Ophthalmology',
     shortName: 'Ophthalmology',
@@ -155,7 +164,7 @@ export const SpecialtyToolbar: React.FC<SpecialtyToolbarProps> = ({
           </span>
 
           {isSpecialtyLocked ? (
-            <div 
+            <div
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 text-white border border-slate-700 shadow-xs text-xs font-semibold"
               title="Specialty workflow is locked to your clinician credential during consultation"
             >
@@ -179,18 +188,16 @@ export const SpecialtyToolbar: React.FC<SpecialtyToolbarProps> = ({
                   key={spec.id}
                   type="button"
                   onClick={() => onSelectSpecialty(spec.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 border ${
-                    isSelected
-                      ? `${spec.badgeBg} border-transparent shadow-xs scale-[1.02]`
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 border ${isSelected
+                    ? `${spec.badgeBg} border-transparent shadow-xs scale-[1.02]`
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : 'text-slate-500'}`} />
                   <span>{spec.shortName}</span>
                   {isDoctorDefault && (
-                    <span className={`text-[9px] px-1 py-0.2 rounded font-bold uppercase ${
-                      isSelected ? 'bg-white/20 text-white' : 'bg-teal-100 text-teal-800'
-                    }`}>
+                    <span className={`text-[9px] px-1 py-0.2 rounded font-bold uppercase ${isSelected ? 'bg-white/20 text-white' : 'bg-teal-100 text-teal-800'
+                      }`}>
                       Doctor
                     </span>
                   )}
