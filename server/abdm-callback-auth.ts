@@ -162,7 +162,12 @@ function responseRequestId(body: unknown): string {
  */
 export async function authorizeNhaCallback(
   req: Request,
-  opts?: { roleHeader?: "hip" | "hiu" | "either"; answersOutbound?: boolean; allowPeerSession?: boolean }
+  opts?: {
+    roleHeader?: "hip" | "hiu" | "either";
+    answersOutbound?: boolean;
+    allowPeerSession?: boolean;
+    directTransfer?: boolean;
+  }
 ): Promise<NhaCallbackAuth> {
   if (req.user?.role === "patient") {
     return { ok: false, status: 403, error: "Insufficient permissions" };
@@ -185,22 +190,28 @@ export async function authorizeNhaCallback(
 
   const requestId = nhaRequestId(req);
   const timestamp = nhaTimestamp(req);
-  if (!requestId) return { ok: false, status: 401, error: "Missing REQUEST-ID" };
-  if (!timestamp || !timestampWithinSkew(timestamp)) {
+  const directTransfer = opts?.directTransfer === true;
+  if (!directTransfer && !requestId) return { ok: false, status: 401, error: "Missing REQUEST-ID" };
+  if (timestamp && !timestampWithinSkew(timestamp)) {
+    return { ok: false, status: 401, error: "Missing or invalid TIMESTAMP" };
+  }
+  if (!directTransfer && !timestamp) {
     return { ok: false, status: 401, error: "Missing or invalid TIMESTAMP" };
   }
 
   const role = opts?.roleHeader || "either";
   const hip = nhaHipId(req);
   const hiu = nhaHiuId(req);
-  if (role === "hip" && !hip) return { ok: false, status: 401, error: "Missing X-HIP-ID" };
-  if (role === "hiu" && !hiu) return { ok: false, status: 401, error: "Missing X-HIU-ID" };
-  if (role === "either" && !hip && !hiu) {
-    return { ok: false, status: 401, error: "Missing X-HIP-ID or X-HIU-ID" };
-  }
-  const facilityId = nhaCallbackFacilityId(req);
-  if (!facilityIsServed(facilityId)) {
-    return { ok: false, status: 401, error: "Facility header does not name a facility we serve" };
+  if (!directTransfer) {
+    if (role === "hip" && !hip) return { ok: false, status: 401, error: "Missing X-HIP-ID" };
+    if (role === "hiu" && !hiu) return { ok: false, status: 401, error: "Missing X-HIU-ID" };
+    if (role === "either" && !hip && !hiu) {
+      return { ok: false, status: 401, error: "Missing X-HIP-ID or X-HIU-ID" };
+    }
+    const facilityId = nhaCallbackFacilityId(req);
+    if (!facilityIsServed(facilityId)) {
+      return { ok: false, status: 401, error: "Facility header does not name a facility we serve" };
+    }
   }
 
   const token = nhaBearerToken(req);

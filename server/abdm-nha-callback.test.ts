@@ -8,6 +8,7 @@ import { attachUser } from "./auth.ts";
 import { signAbdmCallback } from "./abdm-hmac.ts";
 import { resetAbdmSandboxClientForTests, setAbdmFetchForTests } from "./abdm-sandbox-client.ts";
 import { getDb, initDatabase } from "./db.ts";
+import { putAbdmRuntimeState } from "./abdm-runtime-store.ts";
 import { hashPassword } from "./password.ts";
 import { attachHttpSecurity, corsShouldReject } from "./http-security.ts";
 import { jsonRequest, startTestServer } from "./test-http.ts";
@@ -233,17 +234,22 @@ describe("NHA ABDM callback routing and auth", () => {
         "X-HIP-ID": clinic.hfr,
       });
       assert.equal(foreign.status, 401);
-      const transferHeaders = {
-        "REQUEST-ID": crypto.randomUUID(),
-        TIMESTAMP: new Date().toISOString(),
-        "X-HIU-ID": clinic.hfr,
-      };
+      putAbdmRuntimeState(
+        "hiu-tx:tx-push",
+        { tenantId: clinic.tenantId, consentId: "consent-push", facilityId: clinic.hfr },
+        60_000
+      );
+      putAbdmRuntimeState(
+        "hiu-tx:tx-own-push",
+        { tenantId: clinic.tenantId, consentId: "consent-own-push", facilityId: clinic.hfr },
+        60_000
+      );
       const foreignPush = await jsonRequest(
         port,
         "POST",
         HIU_TRANSFER,
         { transactionId: "tx-push", entries: [] },
-        { ...transferHeaders, Authorization: `Bearer ${foreignClient}` }
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
       );
       assert.equal(foreignPush.status, 202, String(foreignPush.json.error || "foreign HIP push"));
       const ownPush = await jsonRequest(
@@ -251,7 +257,7 @@ describe("NHA ABDM callback routing and auth", () => {
         "POST",
         HIU_TRANSFER,
         { transactionId: "tx-own-push", entries: [] },
-        { ...transferHeaders, "REQUEST-ID": crypto.randomUUID(), Authorization: `Bearer ${ownClient}` }
+        { Authorization: `Bearer ${ownClient}`, "X-HIP-ID": clinic.hfr }
       );
       assert.equal(ownPush.status, 202, String(ownPush.json.error || "own HIP push"));
       const badIss = await jsonRequest(port, "POST", DISCOVER, body, {
