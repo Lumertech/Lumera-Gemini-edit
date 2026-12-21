@@ -28,6 +28,25 @@ describe("ABDM Fidelius Curve25519 transfer crypto", () => {
     assert.equal(decrypted, plaintext);
   });
 
+  it("encodes Fidelius public keys as strict X.509 SubjectPublicKeyInfo DER", () => {
+    const keys = generateFideliusKeyMaterial();
+    const raw = Buffer.from(keys.publicKey, "base64");
+    assert.equal(raw[0], 0x30);
+    assert.equal(raw[1], raw.length - 2);
+    assert.equal(raw[2], 0x30);
+    const algLen = raw[3];
+    const alg = raw.subarray(4, 4 + algLen);
+    assert.equal(alg.subarray(0, 9).toString("hex"), "06072a8648ce3d0201");
+    assert.equal(alg.subarray(9).toString("hex"), "060a2b060104019755010501");
+    assert.equal(algLen, alg.length);
+    const bitString = raw.subarray(4 + algLen);
+    assert.equal(bitString[0], 0x03);
+    assert.equal(bitString[1], 0x42);
+    assert.equal(bitString[2], 0x00);
+    assert.equal(bitString[3], 0x04);
+    assert.equal(bitString.length, 68);
+  });
+
   it("stores runtime expiry as an ISO timestamp Postgres can persist", () => {
     try {
       getDb();

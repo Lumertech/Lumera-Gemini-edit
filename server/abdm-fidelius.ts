@@ -13,7 +13,8 @@ const N = 0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3edn;
 const GX = 0x2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad245an;
 const GY = 0x20ae19a1b8a086b4e01edd2c7748d14c923d4d7e6d7c61b229e9c5a27eced3d9n;
 /** BouncyCastle / Fidelius curve25519 OID 1.3.6.1.4.1.3029.1.5.1 */
-const CURVE25519_OID = Buffer.from("06092b060104019755010501", "hex");
+const CURVE25519_OID = Buffer.from("060a2b060104019755010501", "hex");
+const EC_PUBLIC_KEY_OID = Buffer.from("06072a8648ce3d0201", "hex");
 
 type Point = { x: bigint; y: bigint } | null;
 
@@ -81,12 +82,8 @@ function derLen(len: number): Buffer {
 
 function encodeSpki(point: Point): string {
   const uncompressed = encodeUncompressed(point);
-  const alg = Buffer.concat([
-    Buffer.from([0x30]),
-    derLen(7 + CURVE25519_OID.length),
-    Buffer.from("06072a8648ce3d0201", "hex"),
-    CURVE25519_OID,
-  ]);
+  const algBody = Buffer.concat([EC_PUBLIC_KEY_OID, CURVE25519_OID]);
+  const alg = Buffer.concat([Buffer.from([0x30]), derLen(algBody.length), algBody]);
   const bitString = Buffer.concat([Buffer.from([0x03]), derLen(uncompressed.length + 1), Buffer.from([0x00]), uncompressed]);
   const spki = Buffer.concat([Buffer.from([0x30]), derLen(alg.length + bitString.length), alg, bitString]);
   return spki.toString("base64");
