@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { decryptFidelius, encryptFidelius, generateFideliusKeyMaterial } from "./abdm-fidelius.ts";
 import { getDb, initDatabase } from "./db.ts";
-import { getAbdmRuntimeState, putAbdmRuntimeState } from "./abdm-runtime-store.ts";
+import { deleteAbdmRuntimeState, getAbdmRuntimeState, listAbdmRuntimeStateKeys, putAbdmRuntimeState } from "./abdm-runtime-store.ts";
 
 describe("ABDM Fidelius Curve25519 transfer crypto", () => {
   it("round-trips FHIR JSON with NHA Curve25519 key material", () => {
@@ -59,5 +59,18 @@ describe("ABDM Fidelius Curve25519 transfer crypto", () => {
       .get("expiry-probe") as { expires_at: string };
     assert.match(String(row.expires_at), /^\d{4}-\d{2}-\d{2}T/);
     assert.deepEqual(getAbdmRuntimeState("expiry-probe"), { ok: true });
+  });
+
+  it("lists runtime keys by literal prefix, not SQL LIKE wildcards", () => {
+    try {
+      getDb();
+    } catch {
+      initDatabase();
+    }
+    putAbdmRuntimeState("hiu-pending:tx_a:0", { page: "a" }, 60_000);
+    putAbdmRuntimeState("hiu-pending:txXa:0", { page: "b" }, 60_000);
+    assert.deepEqual(listAbdmRuntimeStateKeys("hiu-pending:tx_a:"), ["hiu-pending:tx_a:0"]);
+    deleteAbdmRuntimeState("hiu-pending:tx_a:0");
+    deleteAbdmRuntimeState("hiu-pending:txXa:0");
   });
 });

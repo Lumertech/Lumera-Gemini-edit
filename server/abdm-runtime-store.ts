@@ -84,10 +84,8 @@ export function listAbdmRuntimeStateKeys(prefix: string): string[] {
   const start = String(prefix || "").trim();
   if (!start) return [];
   purgeExpiredAbdmRuntimeState();
-  const rows = getDb()
-    .prepare("SELECT key FROM abdm_runtime_state WHERE key LIKE ?")
-    .all(`${start}%`) as Array<{ key: string }>;
-  return rows.map((row) => String(row.key || "")).filter(Boolean);
+  const rows = getDb().prepare("SELECT key FROM abdm_runtime_state").all() as Array<{ key: string }>;
+  return rows.map((row) => String(row.key || "")).filter((key) => key.startsWith(start));
 }
 
 export function rememberDurableAbdmRequestId(requestId: string): void {

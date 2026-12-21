@@ -5,10 +5,11 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import { createApiRouter } from "./api.ts";
 import { attachUser } from "./auth.ts";
+import { encryptFidelius, generateFideliusKeyMaterial } from "./abdm-fidelius.ts";
 import { signAbdmCallback } from "./abdm-hmac.ts";
 import { resetAbdmSandboxClientForTests, setAbdmFetchForTests } from "./abdm-sandbox-client.ts";
 import { getDb, initDatabase } from "./db.ts";
-import { getAbdmRuntimeState, putAbdmRuntimeState } from "./abdm-runtime-store.ts";
+import { deleteAbdmRuntimeState, getAbdmRuntimeState, listAbdmRuntimeStateKeys, putAbdmRuntimeState } from "./abdm-runtime-store.ts";
 import { hashPassword } from "./password.ts";
 import { attachHttpSecurity, corsShouldReject } from "./http-security.ts";
 import { jsonRequest, startTestServer } from "./test-http.ts";
@@ -272,6 +273,14 @@ describe("NHA ABDM callback routing and auth", () => {
         { Authorization: `Bearer ${ownClient}`, "X-HIP-ID": clinic.hfr }
       );
       assert.equal(ownPush.status, 202, String(ownPush.json.error || "own HIP push"));
+      for (const key of [
+        ...listAbdmRuntimeStateKeys("hiu-pending:"),
+        ...listAbdmRuntimeStateKeys("hiu-hi:"),
+        ...listAbdmRuntimeStateKeys("hiu-tx:"),
+        ...listAbdmRuntimeStateKeys("hiu-key:"),
+      ]) {
+        deleteAbdmRuntimeState(key);
+      }
       const unknownPush = await jsonRequest(
         port,
         "POST",
@@ -285,7 +294,7 @@ describe("NHA ABDM callback routing and auth", () => {
         port,
         "POST",
         HIU_TRANSFER,
-        { transactionId: "tx-early-push", pageNumber: 0, entries: [] },
+        { transactionId: "tx-early-push", pageNumber: 0, entries: [{ content: "page-0" }] },
         { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
       );
       assert.equal(earlyPush.status, 202, String(earlyPush.json.error || "early HIP push"));
@@ -294,7 +303,7 @@ describe("NHA ABDM callback routing and auth", () => {
         port,
         "POST",
         HIU_TRANSFER,
-        { transactionId: "tx-early-push", pageNumber: 1, entries: [] },
+        { transactionId: "tx-early-push", pageNumber: 1, entries: [{ content: "page-1" }] },
         { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
       );
       assert.equal(secondPage.status, 202, String(secondPage.json.error || "second early page"));
@@ -309,12 +318,77 @@ describe("NHA ABDM callback routing and auth", () => {
         port,
         "POST",
         HIU_TRANSFER,
-        { transactionId: "tx-early-push", pageNumber: 2, entries: [] },
+        { transactionId: "tx-early-push", pageNumber: 2, entries: [{ content: "page-2" }] },
         { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
       );
       assert.equal(mappedPage.status, 202, String(mappedPage.json.error || "mapped transfer drain"));
+      assert.ok(getAbdmRuntimeState("hiu-pending:tx-early-push:0"));
+      assert.ok(getAbdmRuntimeState("hiu-pending:tx-early-push:1"));
+      putAbdmRuntimeState(
+        "hiu-pending:tx-other:0",
+        { transactionId: "tx-other", pageNumber: 0, entries: [{ content: "other-page" }] },
+        60_000
+      );
+      putAbdmRuntimeState(
+        "hiu-tx:tx-early%",
+        { tenantId: clinic.tenantId, consentId: "consent-early", facilityId: clinic.hfr },
+        60_000
+      );
+      const wildcardDrain = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        { transactionId: "tx-early%", pageNumber: 0, entries: [{ content: "wildcard" }] },
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
+      );
+      assert.equal(wildcardDrain.status, 202, String(wildcardDrain.json.error || "wildcard transfer"));
+      assert.ok(getAbdmRuntimeState("hiu-pending:tx-early-push:0"));
+      assert.ok(getAbdmRuntimeState("hiu-pending:tx-other:0"));
+      const hiuKeys = generateFideliusKeyMaterial();
+      const hipKeys = generateFideliusKeyMaterial();
+      putAbdmRuntimeState(
+        "hiu-key:consent-early",
+        { ...hiuKeys, consentId: "consent-early" },
+        60_000
+      );
+      const encryptPage = (label: string) =>
+        encryptFidelius({
+          plaintext: JSON.stringify({ resourceType: "Bundle", id: label }),
+          senderPrivateKey: hipKeys.privateKey,
+          requesterPublicKey: hiuKeys.publicKey,
+          senderNonce: hipKeys.nonce,
+          requesterNonce: hiuKeys.nonce,
+        });
+      const keyMaterial = { dhPublicKey: { keyValue: hipKeys.publicKey }, nonce: hipKeys.nonce };
+      putAbdmRuntimeState(
+        "hiu-pending:tx-early-push:0",
+        { transactionId: "tx-early-push", pageNumber: 0, entries: [{ content: encryptPage("page-0") }], keyMaterial },
+        60_000
+      );
+      putAbdmRuntimeState(
+        "hiu-pending:tx-early-push:1",
+        { transactionId: "tx-early-push", pageNumber: 1, entries: [{ content: encryptPage("page-1") }], keyMaterial },
+        60_000
+      );
+      const decryptedDrain = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        {
+          transactionId: "tx-early-push",
+          pageNumber: 2,
+          consentId: "wrong-consent",
+          entries: [{ content: encryptPage("page-2") }],
+          keyMaterial,
+        },
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
+      );
+      assert.equal(decryptedDrain.status, 202, String(decryptedDrain.json.error || "decrypted drain"));
+      assert.equal(decryptedDrain.json.decryptedEntries, 3);
       assert.equal(getAbdmRuntimeState("hiu-pending:tx-early-push:0"), undefined);
       assert.equal(getAbdmRuntimeState("hiu-pending:tx-early-push:1"), undefined);
+      assert.ok(getAbdmRuntimeState("hiu-pending:tx-other:0"));
+      deleteAbdmRuntimeState("hiu-pending:tx-other:0");
       const badIss = await jsonRequest(port, "POST", DISCOVER, body, {
         Authorization: `Bearer ${wrongIssuer}`,
         "REQUEST-ID": crypto.randomUUID(),

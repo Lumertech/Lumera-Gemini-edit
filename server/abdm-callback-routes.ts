@@ -679,7 +679,7 @@ export function createAbdmCallbackRouter(): Router {
     const mapped = transactionId
       ? getAbdmRuntimeState<{ tenantId: string; consentId: string; facilityId: string }>(`hiu-tx:${transactionId}`)
       : undefined;
-    const consentId = String(body.consentId || hiRequest.consent?.id || mapped?.consentId || "").trim();
+    const consentId = String(mapped?.consentId || body.consentId || hiRequest.consent?.id || "").trim();
     const consentMap = consentId ? getAbdmRuntimeState<HiuConsentMap>(`hiu:${consentId}`) : undefined;
     return {
       transactionId,
@@ -696,10 +696,19 @@ export function createAbdmCallbackRouter(): Router {
       if (Number.isFinite(leftPage) && Number.isFinite(rightPage) && leftPage !== rightPage) return leftPage - rightPage;
       return left.localeCompare(right);
     });
+    if (!consentId || !getAbdmRuntimeState<HiuKeyMaterial>(`hiu-key:${consentId}`)) return 0;
     let decrypted = 0;
     for (const key of keys) {
       const page = getAbdmRuntimeState<Record<string, unknown>>(key);
-      if (page) decrypted += decryptHiuTransfer(page, consentId);
+      if (!page) {
+        deleteAbdmRuntimeState(key);
+        continue;
+      }
+      const entries = Array.isArray(page.entries) ? page.entries : [];
+      const expected = entries.filter((entry) => String((entry as { content?: string }).content || "")).length;
+      const pageDecrypted = decryptHiuTransfer(page, consentId);
+      if (expected > 0 && pageDecrypted !== expected) continue;
+      decrypted += pageDecrypted;
       deleteAbdmRuntimeState(key);
     }
     return decrypted;
