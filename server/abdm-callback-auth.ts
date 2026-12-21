@@ -7,10 +7,11 @@
 import type { Request } from "express";
 import jwt from "jsonwebtoken";
 import { resolveAbdmMode } from "./abdm-mode.ts";
-import { readAbdmClientId, readAbdmCmId } from "./abdm-config.ts";
+import { abdmGatewayOrigin, readAbdmClientId, readAbdmCmId, readAbdmHipId, readAbdmHiuId, readAbdmJwtIssuer } from "./abdm-config.ts";
 import { callbackHmac } from "./abdm-internal.ts";
 import { fetchAbdmJwks, hasAbdmOutboundRequestId, pemFromJwk } from "./abdm-sandbox-client.ts";
 import type { AbdmCallbackAuth } from "./abdm-hmac.ts";
+import { getDb } from "./db.ts";
 
 const TIMESTAMP_SKEW_MS = 10 * 60 * 1000;
 
@@ -59,6 +60,38 @@ function hmacDecision(req: Request): AbdmCallbackAuth {
   return callbackHmac(req);
 }
 
+function normalizeIssuer(value: string): string {
+  return String(value || "").trim().replace(/\/$/, "").toLowerCase();
+}
+
+function issuerMatchesGateway(iss: string): boolean {
+  const actual = normalizeIssuer(iss);
+  if (!actual) return false;
+  const expected = normalizeIssuer(readAbdmJwtIssuer());
+  if (expected) return actual === expected;
+  try {
+    const issuerHost = new URL(iss).host.toLowerCase();
+    const gatewayHost = new URL(abdmGatewayOrigin()).host.toLowerCase();
+    return Boolean(issuerHost && gatewayHost && issuerHost === gatewayHost);
+  } catch {
+    return false;
+  }
+}
+
+function facilityIsServed(facilityId: string): boolean {
+  const id = String(facilityId || "").trim();
+  if (!id) return false;
+  if (id === readAbdmHipId() || id === readAbdmHiuId()) return true;
+  try {
+    const row = getDb()
+      .prepare("SELECT id FROM tenants WHERE hfr_id = ? AND TRIM(hfr_id) != ''")
+      .get(id) as { id?: string } | undefined;
+    return Boolean(row?.id);
+  } catch {
+    return false;
+  }
+}
+
 function claimValues(payload: jwt.JwtPayload, names: string[]): string[] {
   const out: string[] = [];
   for (const name of names) {
@@ -86,10 +119,12 @@ async function verifyGatewayJwt(token: string, facilityId = ""): Promise<boolean
       const payload = jwt.verify(token, pemFromJwk(jwk), { algorithms: ["RS512", "RS256"] });
       if (!payload || typeof payload === "string") continue;
       if (!payload.exp) return false;
+      if (!issuerMatchesGateway(String(payload.iss || ""))) return false;
       const ours = readAbdmClientId();
       const clientIds = claimValues(payload, ["clientId", "client_id", "azp"]);
-      // Our own client-credentials token must not authenticate inbound callbacks.
+      // Client-credentials tokens are not gateway callback tokens.
       if (ours && clientIds.some((id) => id === ours)) return false;
+      if (clientIds.some((id) => /^SBX_/i.test(id) && id !== ours)) return false;
       const cm = readAbdmCmId().toLowerCase();
       const systems = claimValues(payload, ["system", "cmId", "cm_id"]).map((value) => value.toLowerCase());
       if (systems.length && cm && !systems.some((value) => value === cm || value === "sbx" || value === "abdm")) {
@@ -159,6 +194,10 @@ export async function authorizeNhaCallback(
   if (role === "hiu" && !hiu) return { ok: false, status: 401, error: "Missing X-HIU-ID" };
   if (role === "either" && !hip && !hiu) {
     return { ok: false, status: 401, error: "Missing X-HIP-ID or X-HIU-ID" };
+  }
+  const facilityId = nhaCallbackFacilityId(req);
+  if (!facilityIsServed(facilityId)) {
+    return { ok: false, status: 401, error: "Facility header does not name a facility we serve" };
   }
 
   const token = nhaBearerToken(req);

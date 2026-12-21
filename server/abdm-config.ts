@@ -48,6 +48,11 @@ export function readAbdmHiuId(env: NodeJS.ProcessEnv = process.env): string {
   return trimEnv(env, "ABDM_HIU_ID") || readAbdmHipId(env);
 }
 
+/** Optional exact issuer override. When unset, callback JWTs must be issued by the configured gateway host. */
+export function readAbdmJwtIssuer(env: NodeJS.ProcessEnv = process.env): string {
+  return trimEnv(env, "ABDM_JWT_EXPECTED_ISS").replace(/\/$/, "");
+}
+
 /** Gateway host origin, e.g. https://dev.abdm.gov.in from https://dev.abdm.gov.in/gateway. */
 export function abdmGatewayOrigin(env: NodeJS.ProcessEnv = process.env): string {
   const raw = readAbdmGatewayUrl(env) || DEFAULT_SANDBOX_GATEWAY_URL;

@@ -153,7 +153,21 @@ describe("NHA ABDM callback routing and auth", () => {
     process.env.NODE_ENV = "test";
     const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
     const jwk = publicKey.export({ format: "jwk" }) as crypto.JsonWebKey;
-    const token = jwt.sign({ sub: "abdm-gateway" }, privateKey, { algorithm: "RS512", keyid: "sandbox-kid", expiresIn: "10m" });
+    const token = jwt.sign({ sub: "abdm-gateway", iss: "https://dev.abdm.gov.in" }, privateKey, {
+      algorithm: "RS512",
+      keyid: "sandbox-kid",
+      expiresIn: "10m",
+    });
+    const foreignClient = jwt.sign(
+      { sub: "other-hip", iss: "https://dev.abdm.gov.in", clientId: "SBX_OTHER_HIP" },
+      privateKey,
+      { algorithm: "RS512", keyid: "sandbox-kid", expiresIn: "10m" }
+    );
+    const wrongIssuer = jwt.sign({ sub: "abdm-gateway", iss: "https://evil.example" }, privateKey, {
+      algorithm: "RS512",
+      keyid: "sandbox-kid",
+      expiresIn: "10m",
+    });
     setAbdmFetchForTests(async (input) => {
       const url = String(input);
       if (url.includes("/certs")) {
@@ -204,6 +218,20 @@ describe("NHA ABDM callback routing and auth", () => {
         "X-HIU-ID": clinic.hfr,
       });
       assert.equal(badToken.status, 401);
+      const foreign = await jsonRequest(port, "POST", DISCOVER, body, {
+        Authorization: `Bearer ${foreignClient}`,
+        "REQUEST-ID": crypto.randomUUID(),
+        TIMESTAMP: new Date().toISOString(),
+        "X-HIP-ID": clinic.hfr,
+      });
+      assert.equal(foreign.status, 401);
+      const badIss = await jsonRequest(port, "POST", DISCOVER, body, {
+        Authorization: `Bearer ${wrongIssuer}`,
+        "REQUEST-ID": crypto.randomUUID(),
+        TIMESTAMP: new Date().toISOString(),
+        "X-HIP-ID": clinic.hfr,
+      });
+      assert.equal(badIss.status, 401);
 
       const unboundInit = await jsonRequest(
         port,
