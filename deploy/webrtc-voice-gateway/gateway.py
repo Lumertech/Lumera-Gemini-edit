@@ -111,8 +111,8 @@ class SileroVAD:
             self.state = next_state
             self.context = x[:, -self.context_size:]
             prob = float(out.item())
-            # Dual validation: neural probability with soft energy guard
-            return prob >= threshold or (prob >= 0.25 and rms > 600)
+            # Dual validation: neural probability with energy guard (avoids ambient fan/street hum holding speech open)
+            return prob >= threshold or (prob >= 0.34 and rms > 1200)
         except Exception as err:
             logger.warning(f"Silero VAD evaluation error: {err}")
             return rms > 300
@@ -813,6 +813,7 @@ async def process_inbound_audio(call_id: str, inbound_track, out_track: MayaVoic
                         speech_buffer.append(block)
                         speech_frames += 1
                         silence_frames = 0
+                        soft_hold = 0
                         if speech_frames >= max_speech_frames:
                             logger.info(f"[{call_id}] Utterance reached cap, finalizing...")
                             silence_frames = silence_threshold_frames + 1
@@ -820,84 +821,79 @@ async def process_inbound_audio(call_id: str, inbound_track, out_track: MayaVoic
                         pre_roll_buffer.append(block)
                         if is_speaking:
                             speech_buffer.append(block)
-                            if rms > 450:
-                                soft_hold += 1
-                                if soft_hold > silence_threshold_frames:
-                                    silence_frames = silence_threshold_frames + 1
+                            silence_frames += 1
+
+                    if is_speaking and silence_frames > silence_threshold_frames:
+                        if speech_frames >= MIN_SPEECH_FRAMES:
+                            complete_pcm = np.concatenate(speech_buffer)
+                            # Apply soft AGC normalization if volume is low
+                            peak = np.max(np.abs(complete_pcm))
+                            if 0 < peak < 16000:
+                                gain = min(2.5, 24000.0 / peak)
+                                complete_pcm = np.clip(complete_pcm.astype(np.float32) * gain, -32767, 32767).astype(np.int16)
+
+                            duration_s = len(complete_pcm) / 16000.0
+                            logger.info(f"[{call_id}] Neural VAD speech captured: {duration_s:.2f}s ({len(complete_pcm)} samples)")
+
+                            # No filler here. A schedule line is queued later only when
+                            # the lookup is still unanswered after FILLER_DELAY_S.
+                            this_barge = barge_capture
+                            barge_capture = False
+                            utterance_eos = time.monotonic()
+                            generation = 0
+                            if call_id in active_calls:
+                                active_calls[call_id]["callerSpeaking"] = False
+                                if not this_barge:
+                                    active_calls[call_id]["bargeActive"] = False
+                                generation = int(active_calls[call_id].get("utteranceGeneration") or 0) + 1
+                                active_calls[call_id]["utteranceGeneration"] = generation
+                            utterance_meta = {"eos": utterance_eos, "barge": this_barge, "generation": generation}
+                            if not is_processing:
+                                is_processing = True
+
+                                async def run_utterance(b_pcm, was_barge=False, started_at=0.0, utterance_generation=0):
+                                    nonlocal is_processing
+                                    try:
+                                        await handle_caller_utterance(
+                                            call_id,
+                                            b_pcm,
+                                            out_track,
+                                            caller_phone,
+                                            barge_in=was_barge,
+                                            eos_at=started_at,
+                                            generation=utterance_generation,
+                                        )
+                                    finally:
+                                        if pending_utterances:
+                                            next_pcm = pending_utterances.popleft()
+                                            next_meta = pending_utterance_meta.popleft()
+                                            is_processing = True
+                                            asyncio.create_task(run_utterance(
+                                                next_pcm,
+                                                next_meta["barge"],
+                                                next_meta["eos"],
+                                                next_meta["generation"],
+                                            ))
+                                        else:
+                                            is_processing = False
+
+                                asyncio.create_task(run_utterance(complete_pcm, this_barge, utterance_eos, generation))
                             else:
-                                soft_hold = 0
-                                silence_frames += 1
-                            if silence_frames > silence_threshold_frames:
-                                if speech_frames >= MIN_SPEECH_FRAMES:
-                                    complete_pcm = np.concatenate(speech_buffer)
-                                    # Apply soft AGC normalization if volume is low
-                                    peak = np.max(np.abs(complete_pcm))
-                                    if 0 < peak < 16000:
-                                        gain = min(2.5, 24000.0 / peak)
-                                        complete_pcm = np.clip(complete_pcm.astype(np.float32) * gain, -32767, 32767).astype(np.int16)
+                                logger.info(f"[{call_id}] Queuing speech utterance while the previous request is in flight")
+                                pending_utterances.append(complete_pcm)
+                                pending_utterance_meta.append(utterance_meta)
+                        else:
+                            logger.info(f"[{call_id}] Dropped short audio ({speech_frames} speech frames < {MIN_SPEECH_FRAMES}); no reply and no filler")
+                            if call_id in active_calls:
+                                active_calls[call_id]["callerSpeaking"] = False
+                                active_calls[call_id]["bargeActive"] = False
 
-                                    duration_s = len(complete_pcm) / 16000.0
-                                    logger.info(f"[{call_id}] Neural VAD speech captured: {duration_s:.2f}s ({len(complete_pcm)} samples)")
-
-                                    # No filler here. A schedule line is queued later only when
-                                    # the lookup is still unanswered after FILLER_DELAY_S.
-                                    this_barge = barge_capture
-                                    barge_capture = False
-                                    utterance_eos = time.monotonic()
-                                    generation = 0
-                                    if call_id in active_calls:
-                                        active_calls[call_id]["callerSpeaking"] = False
-                                        if not this_barge:
-                                            active_calls[call_id]["bargeActive"] = False
-                                        generation = int(active_calls[call_id].get("utteranceGeneration") or 0) + 1
-                                        active_calls[call_id]["utteranceGeneration"] = generation
-                                    utterance_meta = {"eos": utterance_eos, "barge": this_barge, "generation": generation}
-                                    if not is_processing:
-                                        is_processing = True
-
-                                        async def run_utterance(b_pcm, was_barge=False, started_at=0.0, utterance_generation=0):
-                                            nonlocal is_processing
-                                            try:
-                                                await handle_caller_utterance(
-                                                    call_id,
-                                                    b_pcm,
-                                                    out_track,
-                                                    caller_phone,
-                                                    barge_in=was_barge,
-                                                    eos_at=started_at,
-                                                    generation=utterance_generation,
-                                                )
-                                            finally:
-                                                if pending_utterances:
-                                                    next_pcm = pending_utterances.popleft()
-                                                    next_meta = pending_utterance_meta.popleft()
-                                                    is_processing = True
-                                                    asyncio.create_task(run_utterance(
-                                                        next_pcm,
-                                                        next_meta["barge"],
-                                                        next_meta["eos"],
-                                                        next_meta["generation"],
-                                                    ))
-                                                else:
-                                                    is_processing = False
-
-                                        asyncio.create_task(run_utterance(complete_pcm, this_barge, utterance_eos, generation))
-                                    else:
-                                        logger.info(f"[{call_id}] Queuing speech utterance while the previous request is in flight")
-                                        pending_utterances.append(complete_pcm)
-                                        pending_utterance_meta.append(utterance_meta)
-                                else:
-                                    logger.info(f"[{call_id}] Dropped short audio ({speech_frames} speech frames < {MIN_SPEECH_FRAMES}); no reply and no filler")
-                                    if call_id in active_calls:
-                                        active_calls[call_id]["callerSpeaking"] = False
-                                        active_calls[call_id]["bargeActive"] = False
-
-                                barge_capture = False
-                                speech_buffer = []
-                                is_speaking = False
-                                silence_frames = 0
-                                soft_hold = 0
-                                vad.reset()
+                        barge_capture = False
+                        speech_buffer = []
+                        is_speaking = False
+                        silence_frames = 0
+                        soft_hold = 0
+                        vad.reset()
     except asyncio.CancelledError:
         pass
     except Exception as e:

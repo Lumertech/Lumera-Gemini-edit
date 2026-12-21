@@ -40,7 +40,93 @@ export function normalizeGatewayKey(value: string): string {
   return key;
 }
 
-export function voiceGatewayKeyFromRequest(req: { ip?: string; socket?: { remoteAddress?: string | null } }): string {
+function ipv4ToUint32(ip: string): number | null {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (!match) return null;
+  const octets = [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
+  if (octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) return null;
+  return (((octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]) >>> 0);
+}
+
+function inCidr(ipNum: number, baseIp: string, prefixBits: number): boolean {
+  const base = ipv4ToUint32(baseIp);
+  if (base === null) return false;
+  const mask = prefixBits === 0 ? 0 : ((0xffffffff << (32 - prefixBits)) >>> 0);
+  return (ipNum & mask) === (base & mask);
+}
+
+/**
+ * Firebase Hosting (Fastly CDN + Google Frontend proxy pool) sits in front of
+ * Cloud Run on www.mylumera.in. With Express `trust proxy = 1`, `req.ip` is the
+ * rotating Google/Firebase proxy hop (e.g. 66.102.6.65, 74.125.212.170,
+ * 192.178.15.64) rather than the voice gateway VM (34.46.39.52).
+ * Note: 34.0.0.0/8 (customer GCE VMs) is intentionally NOT in this list.
+ */
+const TRUSTED_EDGE_PROXY_CIDRS: ReadonlyArray<readonly [string, number]> = [
+  // Google Frontend / Firebase Hosting -> Cloud Run proxy ranges
+  ["35.191.0.0", 16],
+  ["66.102.0.0", 20],
+  ["66.249.64.0", 19],
+  ["74.125.0.0", 16],
+  ["108.177.0.0", 17],
+  ["130.211.0.0", 22],
+  ["142.250.0.0", 15],
+  ["172.217.0.0", 16],
+  ["172.253.0.0", 16],
+  ["173.194.0.0", 16],
+  ["192.178.0.0", 15],
+  ["209.85.128.0", 17],
+  ["216.58.192.0", 19],
+  ["216.239.32.0", 19],
+  // Fastly CDN shield / edge nodes (Firebase Hosting CDN)
+  ["146.75.0.0", 17],
+  ["151.101.0.0", 16],
+  ["199.232.0.0", 16],
+];
+
+export function isTrustedEdgeProxyIp(ip: string): boolean {
+  const clean = normalizeGatewayKey(ip);
+  const num = ipv4ToUint32(clean);
+  if (num === null) return false;
+  return TRUSTED_EDGE_PROXY_CIDRS.some(([base, bits]) => inCidr(num, base, bits));
+}
+
+function readHeaderString(
+  req: {
+    headers?: Record<string, string | string[] | undefined>;
+    get?: (name: string) => string | undefined;
+  },
+  name: string
+): string {
+  if (typeof req.get === "function") {
+    const val = req.get(name);
+    if (typeof val === "string") return val;
+  }
+  const raw = req.headers?.[name.toLowerCase()];
+  if (Array.isArray(raw)) return raw.join(", ");
+  return typeof raw === "string" ? raw : "";
+}
+
+export function voiceGatewayKeyFromRequest(req: {
+  ip?: string;
+  headers?: Record<string, string | string[] | undefined>;
+  get?: (name: string) => string | undefined;
+  socket?: { remoteAddress?: string | null };
+}): string {
+  const xffRaw = readHeaderString(req, "x-forwarded-for");
+  if (xffRaw) {
+    const chain = xffRaw
+      .split(",")
+      .map((entry) => normalizeGatewayKey(entry))
+      .filter(Boolean);
+    if (chain.length >= 2 && isTrustedEdgeProxyIp(chain[chain.length - 1])) {
+      let idx = chain.length - 1;
+      while (idx > 0 && isTrustedEdgeProxyIp(chain[idx])) {
+        idx -= 1;
+      }
+      return chain[idx];
+    }
+  }
   return normalizeGatewayKey(req.ip || req.socket?.remoteAddress || "");
 }
 

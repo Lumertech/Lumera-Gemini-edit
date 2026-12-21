@@ -19,6 +19,7 @@ import {
   resetVoiceCallGatewaysForTests,
   saveCallGatewaySdp,
   VOICE_CALL_GATEWAY_TTL_MS,
+  voiceGatewayKeyFromRequest,
 } from "./voice-call-gateway.ts";
 import { saveWhatsAppTenantVoiceSettings } from "./whatsapp-numbers-store.ts";
 
@@ -65,6 +66,44 @@ describe("one gateway owns a call", () => {
     const seen = recentVoiceGateways().map((row) => row.gatewayKey);
     assert.ok(seen.includes("34.46.39.52"));
     assert.ok(seen.includes("198.51.100.8"));
+  });
+
+  it("peels rotating Firebase Hosting / Fastly / GFE proxy hops to keep the real gateway VM IP without allowing XFF spoofing", () => {
+    // Rotating Firebase Hosting -> Cloud Run hops observed in production logs
+    for (const proxyHop of ["66.102.6.65", "192.178.15.199", "192.178.15.64", "74.125.212.170"]) {
+      const key = voiceGatewayKeyFromRequest({
+        ip: proxyHop,
+        headers: { "x-forwarded-for": `34.46.39.52, ${proxyHop}` },
+      });
+      assert.equal(key, "34.46.39.52", `Failed to peel Firebase proxy hop ${proxyHop}`);
+    }
+
+    // Fastly shield + Google proxy 3-hop chain
+    assert.equal(
+      voiceGatewayKeyFromRequest({
+        ip: "74.125.212.170",
+        headers: { "x-forwarded-for": "34.46.39.52, 151.101.1.54, 74.125.212.170" },
+      }),
+      "34.46.39.52"
+    );
+
+    // Spoofed X-Forwarded-For prefix from an attacker through Firebase Hosting is NOT trusted
+    assert.equal(
+      voiceGatewayKeyFromRequest({
+        ip: "74.125.212.170",
+        headers: { "x-forwarded-for": "34.46.39.52, 198.51.100.20, 74.125.212.170" },
+      }),
+      "198.51.100.20"
+    );
+
+    // Spoofed X-Forwarded-For sent directly to Cloud Run (*.run.app) is NOT peeled because rightmost hop is attacker IP
+    assert.equal(
+      voiceGatewayKeyFromRequest({
+        ip: "198.51.100.20",
+        headers: { "x-forwarded-for": "34.46.39.52, 74.125.212.170, 198.51.100.20" },
+      }),
+      "198.51.100.20"
+    );
   });
 
   it("does not send one call's offer to a second gateway", async () => {
