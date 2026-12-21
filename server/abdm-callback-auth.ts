@@ -106,7 +106,7 @@ function claimValues(payload: jwt.JwtPayload, names: string[]): string[] {
   return out;
 }
 
-async function verifyGatewayJwt(token: string, facilityId = ""): Promise<boolean> {
+async function verifyGatewayJwt(token: string, facilityId = "", allowPeerSession = false): Promise<boolean> {
   if (!token) return false;
   const decoded = jwt.decode(token, { complete: true });
   if (!decoded || typeof decoded === "string" || !decoded.header) return false;
@@ -122,9 +122,12 @@ async function verifyGatewayJwt(token: string, facilityId = ""): Promise<boolean
       if (!issuerMatchesGateway(String(payload.iss || ""))) return false;
       const ours = readAbdmClientId();
       const clientIds = claimValues(payload, ["clientId", "client_id", "azp"]);
-      // Client-credentials tokens are not gateway callback tokens.
-      if (ours && clientIds.some((id) => id === ours)) return false;
-      if (clientIds.some((id) => /^SBX_/i.test(id) && id !== ours)) return false;
+      // Gateway callbacks reject integrator session tokens. The HIU transfer URL is
+      // called directly by the sending HIP, which authenticates with its own session token.
+      if (!allowPeerSession) {
+        if (ours && clientIds.some((id) => id === ours)) return false;
+        if (clientIds.some((id) => /^SBX_/i.test(id) && id !== ours)) return false;
+      }
       const cm = readAbdmCmId().toLowerCase();
       const systems = claimValues(payload, ["system", "cmId", "cm_id"]).map((value) => value.toLowerCase());
       if (systems.length && cm && !systems.some((value) => value === cm || value === "sbx" || value === "abdm")) {
@@ -159,7 +162,7 @@ function responseRequestId(body: unknown): string {
  */
 export async function authorizeNhaCallback(
   req: Request,
-  opts?: { roleHeader?: "hip" | "hiu" | "either"; answersOutbound?: boolean }
+  opts?: { roleHeader?: "hip" | "hiu" | "either"; answersOutbound?: boolean; allowPeerSession?: boolean }
 ): Promise<NhaCallbackAuth> {
   if (req.user?.role === "patient") {
     return { ok: false, status: 403, error: "Insufficient permissions" };
@@ -204,7 +207,7 @@ export async function authorizeNhaCallback(
   if (!token) return { ok: false, status: 401, error: "Missing gateway Authorization bearer token" };
 
   try {
-    const verified = await verifyGatewayJwt(token, nhaCallbackFacilityId(req));
+    const verified = await verifyGatewayJwt(token, nhaCallbackFacilityId(req), opts?.allowPeerSession === true);
     if (!verified) return { ok: false, status: 401, error: "Invalid gateway Authorization token" };
   } catch {
     return { ok: false, status: 401, error: "Gateway token verification failed" };

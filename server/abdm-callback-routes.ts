@@ -135,7 +135,7 @@ function ack(res: Response, status: number, extra: Record<string, unknown> = {})
 async function requireCallback(
   req: Request,
   res: Response,
-  opts?: { roleHeader?: "hip" | "hiu" | "either"; answersOutbound?: boolean }
+  opts?: { roleHeader?: "hip" | "hiu" | "either"; answersOutbound?: boolean; allowPeerSession?: boolean }
 ): Promise<boolean> {
   const decision = await authorizeNhaCallback(req, opts);
   if (decision.ok === true) return true;
@@ -639,7 +639,7 @@ export function createAbdmCallbackRouter(): Router {
   };
 
   const hiuTransfer = async (req: Request, res: Response) => {
-    if (!(await requireCallback(req, res, { roleHeader: "hiu" }))) return;
+    if (!(await requireCallback(req, res, { roleHeader: "hiu", allowPeerSession: resolveAbdmMode() === "sandbox" }))) return;
     const tenantId = tenantIdFromFacility(req);
     if (!tenantId) return ack(res, 401, { error: "Unknown facility" });
     const transactionId = String(req.body?.transactionId || "").trim();

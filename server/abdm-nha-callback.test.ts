@@ -20,6 +20,7 @@ const HIP_NOTIFY = "/api/abdm/callback/api/v3/consent/request/hip/notify";
 const HIP_HI = "/api/abdm/callback/api/v3/hip/health-information/request";
 const HIU_NOTIFY = "/api/abdm/callback/api/v3/hiu/consent/request/notify";
 const HIU_FETCH = "/api/abdm/callback/api/v3/hiu/consent/on-fetch";
+const HIU_TRANSFER = "/api/abdm/callback/api/v3/hiu/health-information/transfer";
 
 describe("NHA ABDM callback routing and auth", () => {
   let port = 0;
@@ -149,8 +150,10 @@ describe("NHA ABDM callback routing and auth", () => {
   it("sandbox callbacks require NHA headers and a verified gateway bearer token", async () => {
     const clinic = seedClinic();
     const previous = process.env.ABDM_MODE;
+    const previousClient = process.env.ABDM_CLIENT_ID;
     process.env.ABDM_MODE = "sandbox";
     process.env.NODE_ENV = "test";
+    process.env.ABDM_CLIENT_ID = "SBX_OUR_CLIENT";
     const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
     const jwk = publicKey.export({ format: "jwk" }) as crypto.JsonWebKey;
     const token = jwt.sign({ sub: "abdm-gateway", iss: "https://dev.abdm.gov.in" }, privateKey, {
@@ -160,6 +163,11 @@ describe("NHA ABDM callback routing and auth", () => {
     });
     const foreignClient = jwt.sign(
       { sub: "other-hip", iss: "https://dev.abdm.gov.in", clientId: "SBX_OTHER_HIP" },
+      privateKey,
+      { algorithm: "RS512", keyid: "sandbox-kid", expiresIn: "10m" }
+    );
+    const ownClient = jwt.sign(
+      { sub: "our-hip", iss: "https://dev.abdm.gov.in", clientId: "SBX_OUR_CLIENT" },
       privateKey,
       { algorithm: "RS512", keyid: "sandbox-kid", expiresIn: "10m" }
     );
@@ -225,6 +233,27 @@ describe("NHA ABDM callback routing and auth", () => {
         "X-HIP-ID": clinic.hfr,
       });
       assert.equal(foreign.status, 401);
+      const transferHeaders = {
+        "REQUEST-ID": crypto.randomUUID(),
+        TIMESTAMP: new Date().toISOString(),
+        "X-HIU-ID": clinic.hfr,
+      };
+      const foreignPush = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        { transactionId: "tx-push", entries: [] },
+        { ...transferHeaders, Authorization: `Bearer ${foreignClient}` }
+      );
+      assert.equal(foreignPush.status, 202, String(foreignPush.json.error || "foreign HIP push"));
+      const ownPush = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        { transactionId: "tx-own-push", entries: [] },
+        { ...transferHeaders, "REQUEST-ID": crypto.randomUUID(), Authorization: `Bearer ${ownClient}` }
+      );
+      assert.equal(ownPush.status, 202, String(ownPush.json.error || "own HIP push"));
       const badIss = await jsonRequest(port, "POST", DISCOVER, body, {
         Authorization: `Bearer ${wrongIssuer}`,
         "REQUEST-ID": crypto.randomUUID(),
@@ -297,6 +326,8 @@ describe("NHA ABDM callback routing and auth", () => {
     } finally {
       if (previous === undefined) delete process.env.ABDM_MODE;
       else process.env.ABDM_MODE = previous;
+      if (previousClient === undefined) delete process.env.ABDM_CLIENT_ID;
+      else process.env.ABDM_CLIENT_ID = previousClient;
       setAbdmFetchForTests(null);
       resetAbdmSandboxClientForTests();
     }
