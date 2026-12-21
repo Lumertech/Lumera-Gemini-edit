@@ -751,6 +751,16 @@ export function createAbdmCallbackRouter(): Router {
     if (!resolved.transactionId) return ack(res, 400, { error: "transactionId is required" });
     if (resolved.tenantId) {
       let decrypted = decryptHiuTransfer(body, resolved.consentId);
+      const entries = Array.isArray(body.entries) ? body.entries : [];
+      const expected = entries.filter((entry) => String((entry as { content?: string }).content || "")).length;
+      if (
+        body.pageNumber !== undefined &&
+        body.pageNumber !== null &&
+        String(body.pageNumber).trim() !== "" &&
+        (expected === 0 || decrypted === expected)
+      ) {
+        deleteAbdmRuntimeState(`hiu-pending:${resolved.transactionId}:${String(body.pageNumber)}`);
+      }
       if (resolved.consentId) decrypted += drainPendingHiuTransfer(resolved.transactionId, resolved.consentId);
       return ack(res, 202, { transactionId: resolved.transactionId, decryptedEntries: decrypted });
     }
@@ -764,7 +774,9 @@ export function createAbdmCallbackRouter(): Router {
     const transactionPrefix = `hiu-pending:${resolved.transactionId}:`;
     const transactionPages = pendingKeys.filter((key) => key.startsWith(transactionPrefix));
     const pendingTransactions = new Set(
-      pendingKeys.map((key) => key.slice("hiu-pending:".length).replace(/:[^:]+$/, ""))
+      pendingKeys
+        .map((key) => key.slice("hiu-pending:".length).replace(/:[^:]+$/, ""))
+        .filter((transactionId) => !getAbdmRuntimeState(`hiu-tx:${transactionId}`))
     );
     const pendingCap = Math.max(1, outstanding.length || 1);
     if (!transactionPages.length && pendingTransactions.size >= pendingCap) {

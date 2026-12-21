@@ -324,6 +324,17 @@ describe("NHA ABDM callback routing and auth", () => {
       assert.equal(mappedPage.status, 202, String(mappedPage.json.error || "mapped transfer drain"));
       assert.ok(getAbdmRuntimeState("hiu-pending:tx-early-push:0"));
       assert.ok(getAbdmRuntimeState("hiu-pending:tx-early-push:1"));
+      const laterEarly = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        { transactionId: "tx-later-early", pageNumber: 0, entries: [{ content: "later-page" }] },
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
+      );
+      assert.equal(laterEarly.status, 202, String(laterEarly.json.error || "later early transfer"));
+      assert.equal(laterEarly.json.pending, true);
+      assert.ok(getAbdmRuntimeState("hiu-pending:tx-later-early:0"));
+      deleteAbdmRuntimeState("hiu-pending:tx-later-early:0");
       putAbdmRuntimeState(
         "hiu-pending:tx-other:0",
         { transactionId: "tx-other", pageNumber: 0, entries: [{ content: "other-page" }] },
@@ -389,6 +400,26 @@ describe("NHA ABDM callback routing and auth", () => {
       assert.equal(getAbdmRuntimeState("hiu-pending:tx-early-push:1"), undefined);
       assert.ok(getAbdmRuntimeState("hiu-pending:tx-other:0"));
       deleteAbdmRuntimeState("hiu-pending:tx-other:0");
+      putAbdmRuntimeState(
+        "hiu-pending:tx-early-push:2",
+        { transactionId: "tx-early-push", pageNumber: 2, entries: [{ content: "stale-page" }] },
+        60_000
+      );
+      const replacedPage = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        {
+          transactionId: "tx-early-push",
+          pageNumber: 2,
+          entries: [{ content: encryptPage("page-2-retry") }],
+          keyMaterial,
+        },
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
+      );
+      assert.equal(replacedPage.status, 202, String(replacedPage.json.error || "mapped page retry"));
+      assert.equal(replacedPage.json.decryptedEntries, 1);
+      assert.equal(getAbdmRuntimeState("hiu-pending:tx-early-push:2"), undefined);
       const badIss = await jsonRequest(port, "POST", DISCOVER, body, {
         Authorization: `Bearer ${wrongIssuer}`,
         "REQUEST-ID": crypto.randomUUID(),
