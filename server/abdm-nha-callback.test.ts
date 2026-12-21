@@ -169,6 +169,11 @@ describe("NHA ABDM callback routing and auth", () => {
         transactionId: "tx-sbx",
         patient: { id: clinic.abhaAddress, verifiedIdentifiers: [{ type: "ABHA_ADDRESS", value: clinic.abhaAddress }] },
       };
+      const hmacOnly = await jsonRequest(port, "POST", DISCOVER, body, {
+        "X-HIP-ID": clinic.hfr,
+        "X-ABDM-Signature": signAbdmCallback(GATEWAY_HMAC_SECRET, JSON.stringify(body)),
+      });
+      assert.equal(hmacOnly.status, 401);
       const noAuth = await jsonRequest(port, "POST", DISCOVER, body, {
         "REQUEST-ID": crypto.randomUUID(),
         TIMESTAMP: new Date().toISOString(),

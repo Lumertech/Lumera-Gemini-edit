@@ -5,6 +5,8 @@
  */
 
 import crypto from "node:crypto";
+import dns from "node:dns/promises";
+import net from "node:net";
 import {
   abdmCertsUrls,
   abdmHiecmBaseUrl,
@@ -393,15 +395,56 @@ export async function hipHealthInfoNotify(body: unknown, facilityId?: string) {
   return hiecmPost("/data-flow/v3/health-information/notify", body, { hip: true, facilityId });
 }
 
+function isPrivateAddress(address: string): boolean {
+  const ip = address.toLowerCase();
+  if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0") return true;
+  if (ip.startsWith("10.") || ip.startsWith("192.168.") || ip.startsWith("169.254.")) return true;
+  if (ip.startsWith("172.")) {
+    const second = Number(ip.split(".")[1] || 0);
+    if (second >= 16 && second <= 31) return true;
+  }
+  if (ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80:")) return true;
+  return false;
+}
+
+/** Reject SSRF targets before any health-information push. */
+export async function assertSafeAbdmPushUrl(raw: string): Promise<URL> {
+  let url: URL;
+  try {
+    url = new URL(String(raw || ""));
+  } catch {
+    throw Object.assign(new Error("dataPushUrl is invalid"), { status: 400 });
+  }
+  const allowHttp = process.env.NODE_ENV === "test" && url.protocol === "http:";
+  if (url.protocol !== "https:" && !allowHttp) {
+    throw Object.assign(new Error("dataPushUrl must be https"), { status: 400 });
+  }
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host === "metadata.google.internal") {
+    throw Object.assign(new Error("dataPushUrl host is not allowed"), { status: 400 });
+  }
+  if (net.isIP(host) && isPrivateAddress(host)) {
+    throw Object.assign(new Error("dataPushUrl host is not allowed"), { status: 400 });
+  }
+  const records = await dns.lookup(host, { all: true });
+  if (!records.length || records.some((row) => isPrivateAddress(row.address))) {
+    throw Object.assign(new Error("dataPushUrl host is not allowed"), { status: 400 });
+  }
+  return url;
+}
+
 export async function hipPushHealthInformation(dataPushUrl: string, body: unknown, facilityId?: string) {
-  const session = await getAbdmGatewaySession();
+  await assertSafeAbdmPushUrl(dataPushUrl);
   const requestId = newRequestId();
   rememberAbdmOutboundRequestId(requestId);
   const hipId = String(facilityId || readAbdmHipId() || "").trim();
   if (!hipId) throw Object.assign(new Error("HIP push requires a facility id"), { status: 503 });
+  // Do not forward the process-wide NHA gateway bearer to a caller-supplied URL.
+  const headers = gatewayHeaders({ requestId, hipId });
+  delete headers.Authorization;
   const res = await abdmFetch(dataPushUrl, {
     method: "POST",
-    headers: gatewayHeaders({ token: session.accessToken, requestId, hipId }),
+    headers,
     body: JSON.stringify(body),
   });
   const json = await readJson(res);

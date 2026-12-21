@@ -158,6 +158,13 @@ describe("ABDM sandbox config and HTTP client", () => {
     await assert.rejects(() => hipOnDiscover({ transactionId: "tx" }, "IN-HIP-TEST"), /HTTP 500/);
   });
 
+  it("rejects private or non-https dataPushUrl targets", async () => {
+    const { assertSafeAbdmPushUrl } = await import("./abdm-sandbox-client.ts");
+    await assert.rejects(() => assertSafeAbdmPushUrl("http://example.com/push"), /https/);
+    await assert.rejects(() => assertSafeAbdmPushUrl("https://127.0.0.1/push"), /not allowed/);
+    await assert.rejects(() => assertSafeAbdmPushUrl("https://localhost/push"), /not allowed/);
+  });
+
   it("keeps outbound request ids after the in-memory cache is cleared", () => {
     process.env.NODE_ENV = "test";
     try {

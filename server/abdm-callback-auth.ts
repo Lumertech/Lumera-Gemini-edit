@@ -7,6 +7,7 @@
 import type { Request } from "express";
 import jwt from "jsonwebtoken";
 import { resolveAbdmMode } from "./abdm-mode.ts";
+import { readAbdmClientId, readAbdmCmId } from "./abdm-config.ts";
 import { callbackHmac } from "./abdm-internal.ts";
 import { fetchAbdmJwks, hasAbdmOutboundRequestId, pemFromJwk } from "./abdm-sandbox-client.ts";
 import type { AbdmCallbackAuth } from "./abdm-hmac.ts";
@@ -58,6 +59,20 @@ function hmacDecision(req: Request): AbdmCallbackAuth {
   return callbackHmac(req);
 }
 
+function claimValues(payload: jwt.JwtPayload, names: string[]): string[] {
+  const out: string[] = [];
+  for (const name of names) {
+    const raw = payload[name];
+    if (typeof raw === "string" && raw.trim()) out.push(raw.trim());
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (typeof item === "string" && item.trim()) out.push(item.trim());
+      }
+    }
+  }
+  return out;
+}
+
 async function verifyGatewayJwt(token: string): Promise<boolean> {
   if (!token) return false;
   const decoded = jwt.decode(token, { complete: true });
@@ -68,7 +83,18 @@ async function verifyGatewayJwt(token: string): Promise<boolean> {
   const tryKeys = candidates.length ? candidates : keys;
   for (const jwk of tryKeys) {
     try {
-      jwt.verify(token, pemFromJwk(jwk), { algorithms: ["RS512", "RS256"] });
+      const payload = jwt.verify(token, pemFromJwk(jwk), { algorithms: ["RS512", "RS256"] });
+      if (!payload || typeof payload === "string") continue;
+      if (!payload.exp) return false;
+      const ours = readAbdmClientId();
+      const clientIds = claimValues(payload, ["clientId", "client_id", "azp"]);
+      // Our own client-credentials token must not authenticate inbound callbacks.
+      if (ours && clientIds.some((id) => id === ours)) return false;
+      const cm = readAbdmCmId().toLowerCase();
+      const systems = claimValues(payload, ["system", "cmId", "cm_id"]).map((value) => value.toLowerCase());
+      if (systems.length && cm && !systems.some((value) => value === cm || value === "sbx" || value === "abdm")) {
+        return false;
+      }
       return true;
     } catch {
       /* try next key */
@@ -101,18 +127,19 @@ export async function authorizeNhaCallback(
   }
 
   const hmac = hmacDecision(req);
-  if (hmac.ok === false && headerValue(req, ["x-abdm-signature"])) {
-    return { ok: false, status: hmac.status, error: hmac.error };
-  }
-  if (hmac.ok === true && hmac.matched === true) {
-    return { ok: true, matched: true, via: "hmac" };
-  }
-
   const mode = resolveAbdmMode();
   if (mode !== "sandbox") {
+    if (hmac.ok === false && headerValue(req, ["x-abdm-signature"])) {
+      return { ok: false, status: hmac.status, error: hmac.error };
+    }
+    if (hmac.ok === true && hmac.matched === true) {
+      return { ok: true, matched: true, via: "hmac" };
+    }
     if (hmac.ok === false) return { ok: false, status: hmac.status, error: hmac.error };
     return { ok: false, status: 401, error: "X-ABDM-Signature is required" };
   }
+
+  // Sandbox callbacks must present NHA headers and a gateway JWT. HMAC is stub/test only.
 
   const requestId = nhaRequestId(req);
   const timestamp = nhaTimestamp(req);
