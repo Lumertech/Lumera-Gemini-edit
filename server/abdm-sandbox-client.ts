@@ -359,8 +359,21 @@ export async function updateAbdmBridgeUrl(url: string) {
   return { status: res.status, json, requestId };
 }
 
+/** NHA generate-token wants a 14-digit ABHA number and yearOfBirth as a string. */
+export function normalizeHipGenerateLinkTokenBody(body: unknown): unknown {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+  const rec = { ...(body as Record<string, unknown>) };
+  if (rec.abhaNumber != null) rec.abhaNumber = String(rec.abhaNumber).replace(/\D/g, "");
+  if (rec.yearOfBirth != null && rec.yearOfBirth !== "") rec.yearOfBirth = String(rec.yearOfBirth);
+  return rec;
+}
+
 export async function hipGenerateLinkToken(body: unknown, facilityId?: string, requestId?: string) {
-  return hiecmPost("/v3/token/generate-token", body, { hip: true, facilityId, requestId });
+  return hiecmPost("/v3/token/generate-token", normalizeHipGenerateLinkTokenBody(body), {
+    hip: true,
+    facilityId,
+    requestId,
+  });
 }
 
 export async function hipLinkCareContext(body: unknown, linkToken?: string, facilityId?: string) {

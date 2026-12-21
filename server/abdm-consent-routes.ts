@@ -492,7 +492,11 @@ export function registerAbdmConsentRoutes(router: Router): void {
         const initCall = await hiuConsentRequestInit(
           {
             consent: {
-              purpose: { text: String(req.body?.purpose || "Care Management"), code: "CAREMGT" },
+              purpose: {
+                text: String(req.body?.purpose || "Care Management"),
+                code: "CAREMGT",
+                refUri: "http://terminology.hl7.org/ValueSet/v3-PurposeOfUse",
+              },
               patient: { id: abhaAddress },
               hiu: { id: facilityId },
               requester: { name: req.user?.name || "HIU", identifier: { type: "REGNO", value: "LUMERA", system: "https://www.mylumera.in" } },
