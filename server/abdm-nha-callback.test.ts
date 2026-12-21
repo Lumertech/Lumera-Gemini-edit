@@ -260,6 +260,15 @@ describe("NHA ABDM callback routing and auth", () => {
         { Authorization: `Bearer ${ownClient}`, "X-HIP-ID": clinic.hfr }
       );
       assert.equal(ownPush.status, 202, String(ownPush.json.error || "own HIP push"));
+      const earlyPush = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        { transactionId: "tx-early-push", entries: [] },
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
+      );
+      assert.equal(earlyPush.status, 202, String(earlyPush.json.error || "early HIP push"));
+      assert.equal(earlyPush.json.pending, true);
       const badIss = await jsonRequest(port, "POST", DISCOVER, body, {
         Authorization: `Bearer ${wrongIssuer}`,
         "REQUEST-ID": crypto.randomUUID(),

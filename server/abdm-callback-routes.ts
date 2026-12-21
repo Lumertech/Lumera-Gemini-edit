@@ -636,45 +636,12 @@ export function createAbdmCallbackRouter(): Router {
     return ack(res, 200, { consentId });
   };
 
-  const hiuOnRequest = async (req: Request, res: Response) => {
-    if (!(await requireCallback(req, res, { roleHeader: "hiu", answersOutbound: resolveAbdmMode() === "sandbox" }))) return;
-    const tenantId = tenantIdFromFacility(req);
-    const hiRequest = (req.body?.hiRequest || req.body || {}) as { transactionId?: string; consent?: { id?: string } };
-    const transactionId = String(hiRequest.transactionId || req.body?.transactionId || "").trim();
-    const consentId = String(hiRequest.consent?.id || req.body?.consentId || "").trim();
-    if (tenantId && transactionId) {
-      putAbdmRuntimeState(
-        `hiu-tx:${transactionId}`,
-        { tenantId, consentId, facilityId: nhaCallbackFacilityId(req) },
-        60 * 60 * 1000
-      );
-    }
-    return ack(res, 200, { transactionId });
-  };
-
-  const hiuTransfer = async (req: Request, res: Response) => {
-    if (
-      !(await requireCallback(req, res, {
-        roleHeader: "hiu",
-        allowPeerSession: resolveAbdmMode() === "sandbox",
-        directTransfer: resolveAbdmMode() === "sandbox",
-      }))
-    ) {
-      return;
-    }
-    const transactionId = String(req.body?.transactionId || "").trim();
-    const hiRequest = (req.body?.hiRequest || {}) as { consent?: { id?: string } };
-    const mapped = transactionId
-      ? getAbdmRuntimeState<{ tenantId: string; consentId: string; facilityId: string }>(`hiu-tx:${transactionId}`)
-      : undefined;
-    const consentId = String(req.body?.consentId || hiRequest.consent?.id || mapped?.consentId || "").trim();
-    const consentMap = consentId ? getAbdmRuntimeState<HiuConsentMap>(`hiu:${consentId}`) : undefined;
-    const tenantId = mapped?.tenantId || consentMap?.tenantId || "";
-    if (!tenantId) return ack(res, 401, { error: "Unknown health-information transaction" });
+  const decryptHiuTransfer = (body: Record<string, unknown>, consentId: string): number => {
     const keys = consentId ? getAbdmRuntimeState<HiuKeyMaterial>(`hiu-key:${consentId}`) : undefined;
-    const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
-    const senderKey = String(req.body?.keyMaterial?.dhPublicKey?.keyValue || "").trim();
-    const senderNonce = String(req.body?.keyMaterial?.nonce || "").trim();
+    const entries = Array.isArray(body.entries) ? body.entries : [];
+    const keyMaterial = (body.keyMaterial || {}) as { dhPublicKey?: { keyValue?: string }; nonce?: string };
+    const senderKey = String(keyMaterial.dhPublicKey?.keyValue || "").trim();
+    const senderNonce = String(keyMaterial.nonce || "").trim();
     let decrypted = 0;
     if (keys && senderKey && senderNonce) {
       for (const entry of entries) {
@@ -694,7 +661,65 @@ export function createAbdmCallbackRouter(): Router {
         }
       }
     }
-    return ack(res, 202, { transactionId, decryptedEntries: decrypted });
+    return decrypted;
+  };
+
+  const resolveHiuTransferTenant = (body: Record<string, unknown>) => {
+    const transactionId = String(body.transactionId || "").trim();
+    const hiRequest = (body.hiRequest || {}) as { consent?: { id?: string } };
+    const mapped = transactionId
+      ? getAbdmRuntimeState<{ tenantId: string; consentId: string; facilityId: string }>(`hiu-tx:${transactionId}`)
+      : undefined;
+    const consentId = String(body.consentId || hiRequest.consent?.id || mapped?.consentId || "").trim();
+    const consentMap = consentId ? getAbdmRuntimeState<HiuConsentMap>(`hiu:${consentId}`) : undefined;
+    return {
+      transactionId,
+      consentId,
+      tenantId: mapped?.tenantId || consentMap?.tenantId || "",
+    };
+  };
+
+  const hiuOnRequest = async (req: Request, res: Response) => {
+    if (!(await requireCallback(req, res, { roleHeader: "hiu", answersOutbound: resolveAbdmMode() === "sandbox" }))) return;
+    const hiRequest = (req.body?.hiRequest || req.body || {}) as { transactionId?: string; consent?: { id?: string } };
+    const transactionId = String(hiRequest.transactionId || req.body?.transactionId || "").trim();
+    const consentId = String(hiRequest.consent?.id || req.body?.consentId || "").trim();
+    const consentMap = consentId ? getAbdmRuntimeState<HiuConsentMap>(`hiu:${consentId}`) : undefined;
+    const tenantId = tenantIdFromFacility(req) || consentMap?.tenantId || "";
+    if (tenantId && transactionId) {
+      putAbdmRuntimeState(
+        `hiu-tx:${transactionId}`,
+        { tenantId, consentId, facilityId: nhaCallbackFacilityId(req) || consentMap?.facilityId || "" },
+        60 * 60 * 1000
+      );
+      const pending = getAbdmRuntimeState<Record<string, unknown>>(`hiu-pending:${transactionId}`);
+      if (pending) {
+        decryptHiuTransfer(pending, consentId || String(pending.consentId || ""));
+        deleteAbdmRuntimeState(`hiu-pending:${transactionId}`);
+      }
+    }
+    return ack(res, 200, { transactionId });
+  };
+
+  const hiuTransfer = async (req: Request, res: Response) => {
+    if (
+      !(await requireCallback(req, res, {
+        roleHeader: "hiu",
+        allowPeerSession: resolveAbdmMode() === "sandbox",
+        directTransfer: resolveAbdmMode() === "sandbox",
+      }))
+    ) {
+      return;
+    }
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const resolved = resolveHiuTransferTenant(body);
+    if (!resolved.transactionId) return ack(res, 400, { error: "transactionId is required" });
+    if (!resolved.tenantId) {
+      putAbdmRuntimeState(`hiu-pending:${resolved.transactionId}`, body, 60 * 60 * 1000);
+      return ack(res, 202, { transactionId: resolved.transactionId, pending: true, decryptedEntries: 0 });
+    }
+    const decrypted = decryptHiuTransfer(body, resolved.consentId);
+    return ack(res, 202, { transactionId: resolved.transactionId, decryptedEntries: decrypted });
   };
 
   const hiuOnInit = async (req: Request, res: Response) => {
