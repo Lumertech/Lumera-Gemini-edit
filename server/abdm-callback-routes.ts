@@ -125,11 +125,17 @@ function identifiersFromDiscover(body: Record<string, unknown>): { abhaNumber: s
   return { abhaNumber, abhaAddress };
 }
 
+/** Stub callbacks keep the local stand-in notice. Sandbox talks to NHA, so error bodies omit it. */
+function callbackErrorNotice(): { sandboxNotice?: string } {
+  return resolveAbdmMode() === "stub" ? { sandboxNotice: NHA_SANDBOX_NOTICE } : {};
+}
+
 function ack(res: Response, status: number, extra: Record<string, unknown> = {}) {
+  const failed = status < 200 || status >= 300;
   return res.status(status).json({
     status: status === 200 ? "OK" : "ACKNOWLEDGED",
     abdmMode: resolveAbdmMode(),
-    sandboxNotice: NHA_SANDBOX_NOTICE,
+    ...(failed ? callbackErrorNotice() : { sandboxNotice: NHA_SANDBOX_NOTICE }),
     ...extra,
   });
 }
@@ -149,7 +155,7 @@ async function requireCallback(
   res.status(decision.status).json({
     error: decision.error,
     abdmMode: resolveAbdmMode(),
-    sandboxNotice: NHA_SANDBOX_NOTICE,
+    ...callbackErrorNotice(),
   });
   return false;
 }
@@ -246,7 +252,7 @@ export function createAbdmCallbackRouter(): Router {
       return res.status(400).json({
         error: "Discovery record is missing or does not match this facility",
         abdmMode: resolveAbdmMode(),
-        sandboxNotice: NHA_SANDBOX_NOTICE,
+        ...callbackErrorNotice(),
       });
     }
     const linkRef = `link-${crypto.randomUUID().slice(0, 8)}`;
@@ -307,7 +313,7 @@ export function createAbdmCallbackRouter(): Router {
       return res.status(400).json({
         error: "OTP or link reference is invalid",
         abdmMode: resolveAbdmMode(),
-        sandboxNotice: NHA_SANDBOX_NOTICE,
+        ...callbackErrorNotice(),
       });
     }
     if (resolveAbdmMode() === "sandbox") {
@@ -397,12 +403,12 @@ export function createAbdmCallbackRouter(): Router {
       return res.status(403).json({
         error: "HIU fetch blocked: consent is not granted",
         abdmMode: resolveAbdmMode(),
-        sandboxNotice: NHA_SANDBOX_NOTICE,
+        ...callbackErrorNotice(),
       });
     }
     const row = getTenantPatient(tenantId, patientId);
     if (!row) {
-      return res.status(403).json({ error: "Patient not found", abdmMode: resolveAbdmMode(), sandboxNotice: NHA_SANDBOX_NOTICE });
+      return res.status(403).json({ error: "Patient not found", abdmMode: resolveAbdmMode(), ...callbackErrorNotice() });
     }
     if (resolveAbdmMode() === "sandbox") {
       void hipHealthInfoOnRequest({
@@ -465,7 +471,7 @@ export function createAbdmCallbackRouter(): Router {
         return res.status(400).json({
           error: "Health information request is missing Curve25519 key material",
           abdmMode: resolveAbdmMode(),
-          sandboxNotice: NHA_SANDBOX_NOTICE,
+          ...callbackErrorNotice(),
         });
       }
       const hipKeys = generateFideliusKeyMaterial();
@@ -883,6 +889,9 @@ export function createAbdmCallbackRouter(): Router {
     ["/api/v3/links/context/on-notify", passthroughAck("hip")],
     ["/api/v3/patients/sms/on-notify", passthroughAck("hip")],
     ["/api/v3/hip/patient/share", passthroughAck("hip")],
+    ["/v3/hip/patient/share", passthroughAck("hip")],
+    ["/api/hiecm/patient-share/v3/share", passthroughAck("hip")],
+    ["/hiecm/patient-share/v3/share", passthroughAck("hip")],
     ["/health-information/transfer", hiuTransfer],
     ["/api/v3/hiu/health-information/transfer", hiuTransfer],
   ] as const;
