@@ -84,7 +84,7 @@ function assertGatewayOk(status: number, json: Record<string, unknown>, label: s
   throw Object.assign(new Error(`${label} failed with HTTP ${status}`), { status: 502, details: json });
 }
 
-type HiecmCallOpts = { hip?: boolean; hiu?: boolean; linkToken?: string; facilityId?: string };
+type HiecmCallOpts = { hip?: boolean; hiu?: boolean; linkToken?: string; facilityId?: string; requestId?: string };
 
 function resolveFacilityId(opts: HiecmCallOpts | undefined, role: "hip" | "hiu"): string {
   const fromCall = String(opts?.facilityId || "").trim();
@@ -319,7 +319,7 @@ async function hiecmPost(
   opts?: HiecmCallOpts
 ): Promise<{ status: number; json: Record<string, unknown>; requestId: string }> {
   const session = await getAbdmGatewaySession();
-  const requestId = newRequestId();
+  const requestId = String(opts?.requestId || "").trim() || newRequestId();
   rememberAbdmOutboundRequestId(requestId);
   const hipId = opts?.hip ? resolveFacilityId(opts, "hip") : "";
   const hiuId = opts?.hiu ? resolveFacilityId(opts, "hiu") : "";
@@ -359,8 +359,8 @@ export async function updateAbdmBridgeUrl(url: string) {
   return { status: res.status, json, requestId };
 }
 
-export async function hipGenerateLinkToken(body: unknown, facilityId?: string) {
-  return hiecmPost("/v3/token/generate-token", body, { hip: true, facilityId });
+export async function hipGenerateLinkToken(body: unknown, facilityId?: string, requestId?: string) {
+  return hiecmPost("/v3/token/generate-token", body, { hip: true, facilityId, requestId });
 }
 
 export async function hipLinkCareContext(body: unknown, linkToken?: string, facilityId?: string) {
@@ -435,18 +435,21 @@ export async function assertSafeAbdmPushUrl(raw: string): Promise<URL> {
 
 export async function hipPushHealthInformation(dataPushUrl: string, body: unknown, facilityId?: string) {
   await assertSafeAbdmPushUrl(dataPushUrl);
+  const session = await getAbdmGatewaySession();
   const requestId = newRequestId();
   rememberAbdmOutboundRequestId(requestId);
   const hipId = String(facilityId || readAbdmHipId() || "").trim();
   if (!hipId) throw Object.assign(new Error("HIP push requires a facility id"), { status: 503 });
-  // Do not forward the process-wide NHA gateway bearer to a caller-supplied URL.
-  const headers = gatewayHeaders({ requestId, hipId });
-  delete headers.Authorization;
+  const headers = gatewayHeaders({ token: session.accessToken, requestId, hipId });
   const res = await abdmFetch(dataPushUrl, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
+    redirect: "manual",
   });
+  if (res.status >= 300 && res.status < 400) {
+    throw Object.assign(new Error("dataPushUrl redirect is not allowed"), { status: 400 });
+  }
   const json = await readJson(res);
   assertGatewayOk(res.status, json, "health information push");
   return { status: res.status, json, requestId };

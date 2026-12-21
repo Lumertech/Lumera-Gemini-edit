@@ -165,6 +165,39 @@ describe("ABDM sandbox config and HTTP client", () => {
     await assert.rejects(() => assertSafeAbdmPushUrl("https://localhost/push"), /not allowed/);
   });
 
+  it("sends the gateway bearer on a validated push and refuses redirects", async () => {
+    process.env.NODE_ENV = "test";
+    process.env.ABDM_MODE = "sandbox";
+    process.env.ABDM_CLIENT_ID = "live-client-not-placeholder";
+    process.env.ABDM_CLIENT_SECRET = "live-secret-not-placeholder";
+    process.env.ABDM_GATEWAY_URL = "https://dev.abdm.gov.in/gateway";
+    process.env.ABDM_HIP_ID = "IN-HIP-TEST";
+    const seen: Array<{ url: string; authorization?: string; redirect?: string }> = [];
+    setAbdmFetchForTests(async (input, init) => {
+      const url = String(input);
+      const headers = Object.fromEntries(new Headers(init?.headers).entries());
+      seen.push({ url, authorization: headers.authorization, redirect: init?.redirect });
+      if (url.endsWith("/gateway/v3/sessions")) {
+        return new Response(JSON.stringify({ accessToken: "gw-token", expiresIn: 1800 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url === "https://example.com/hiu/transfer") {
+        return new Response(null, { status: 302, headers: { Location: "https://127.0.0.1/steal" } });
+      }
+      throw new Error(`unexpected sandbox fetch ${url}`);
+    });
+    const { hipPushHealthInformation } = await import("./abdm-sandbox-client.ts");
+    await assert.rejects(
+      () => hipPushHealthInformation("https://example.com/hiu/transfer", { transactionId: "tx" }, "IN-HIP-TEST"),
+      /redirect/
+    );
+    const push = seen.find((row) => row.url === "https://example.com/hiu/transfer");
+    assert.equal(push?.authorization, "Bearer gw-token");
+    assert.equal(push?.redirect, "manual");
+  });
+
   it("keeps outbound request ids after the in-memory cache is cleared", () => {
     process.env.NODE_ENV = "test";
     try {

@@ -15,12 +15,10 @@ import {
   NHA_SANDBOX_NOTICE,
   careContextReference,
   consentAllowsFetch,
-  encryptFhirPayloadWithDiffieHellman,
   findTenantArtefactByConsentId,
   findTenantEncounterDoctor,
-  decryptFhirPayloadWithDiffieHellman,
-  generateAbdmEcdhKeys,
 } from "./abdm-internal.ts";
+import { decryptFidelius, encryptFidelius, generateFideliusKeyMaterial } from "./abdm-fidelius.ts";
 import { createPrescriptionBundle } from "./fhir.ts";
 import { authorizeNhaCallback, nhaCallbackFacilityId, nhaRequestId } from "./abdm-callback-auth.ts";
 import {
@@ -39,8 +37,10 @@ import {
 } from "./abdm-sandbox-client.ts";
 import { abdmCallbackPublicUrl } from "./abdm-config.ts";
 import {
+  deleteAbdmRuntimeState,
   getAbdmRuntimeState,
   putAbdmRuntimeState,
+  type DiscoveredCareContext,
   type HiuConsentMap,
   type HiuKeyMaterial,
   type PendingHipLink,
@@ -223,12 +223,25 @@ export function createAbdmCallbackRouter(): Router {
     const requestId = nhaRequestId(req);
     const facilityId = nhaCallbackFacilityId(req);
     const transactionId = String(req.body?.transactionId || "").trim();
-    const discovered = getAbdmRuntimeState<{
-      patientId: string;
-      patientReference: string;
-      display: string;
-      careContexts: Array<{ referenceNumber: string; display: string }>;
-    }>(`discover:${transactionId}`);
+    const discovered = transactionId ? getAbdmRuntimeState<DiscoveredCareContext>(`discover:${transactionId}`) : undefined;
+    if (
+      !discovered ||
+      discovered.tenantId !== tenantId ||
+      discovered.facilityId !== facilityId ||
+      !discovered.patientId
+    ) {
+      if (resolveAbdmMode() === "sandbox") {
+        void hipOnLinkInit({
+          error: { code: 1000, message: "Discovery record is missing or does not match this facility" },
+          response: { requestId },
+        }, facilityId).catch((err) => console.error("[ABDM] on-init failed", err));
+      }
+      return res.status(400).json({
+        error: "Discovery record is missing or does not match this facility",
+        abdmMode: resolveAbdmMode(),
+        sandboxNotice: NHA_SANDBOX_NOTICE,
+      });
+    }
     const linkRef = `link-${crypto.randomUUID().slice(0, 8)}`;
     const otp = resolveAbdmMode() === "sandbox" ? "123456" : String(crypto.randomInt(100000, 999999));
     putAbdmRuntimeState(
@@ -239,10 +252,10 @@ export function createAbdmCallbackRouter(): Router {
         transactionId,
         linkRef,
         otp,
-        patientId: discovered?.patientId || "",
-        patientReference: discovered?.patientReference || "",
-        display: discovered?.display || "",
-        careContexts: discovered?.careContexts || [],
+        patientId: discovered.patientId,
+        patientReference: discovered.patientReference,
+        display: discovered.display,
+        careContexts: discovered.careContexts,
       } satisfies PendingLinkInit,
       10 * 60 * 1000
     );
@@ -270,7 +283,14 @@ export function createAbdmCallbackRouter(): Router {
     const linkRef = String(confirmation.linkRefNumber || req.body?.linkRefNumber || "").trim();
     const token = String(confirmation.token || req.body?.token || "").trim();
     const pending = linkRef ? getAbdmRuntimeState<PendingLinkInit>(`link:${linkRef}`) : undefined;
-    if (!pending || pending.tenantId !== tenantId || !token || token !== pending.otp) {
+    if (
+      !pending ||
+      pending.tenantId !== tenantId ||
+      pending.facilityId !== facilityId ||
+      !pending.patientId ||
+      !token ||
+      token !== pending.otp
+    ) {
       if (resolveAbdmMode() === "sandbox") {
         void hipOnLinkConfirm({
           error: { code: 1000, message: "OTP or link reference is invalid" },
@@ -302,6 +322,7 @@ export function createAbdmCallbackRouter(): Router {
         "gateway_signed"
       );
     }
+    deleteAbdmRuntimeState(`link:${linkRef}`);
     return ack(res, 202, { linkRefNumber: linkRef });
   };
 
@@ -426,28 +447,50 @@ export function createAbdmCallbackRouter(): Router {
     );
     const keyMaterial = (hiRequest.keyMaterial || req.body?.keyMaterial || {}) as {
       dhPublicKey?: { keyValue?: string };
+      nonce?: string;
     };
-    const encrypted = encryptFhirPayloadWithDiffieHellman(rxBundle, keyMaterial.dhPublicKey?.keyValue);
     const dataPushUrl = String(hiRequest.dataPushUrl || req.body?.dataPushUrl || "").trim();
     if (resolveAbdmMode() === "sandbox" && dataPushUrl) {
       const facilityId = nhaCallbackFacilityId(req);
+      const requesterKey = String(keyMaterial.dhPublicKey?.keyValue || "").trim();
+      const requesterNonce = String(keyMaterial.nonce || "").trim();
+      if (!requesterKey || !requesterNonce) {
+        return res.status(400).json({
+          error: "Health information request is missing Curve25519 key material",
+          abdmMode: resolveAbdmMode(),
+          sandboxNotice: NHA_SANDBOX_NOTICE,
+        });
+      }
+      const hipKeys = generateFideliusKeyMaterial();
+      const encryptedContent = encryptFidelius({
+        plaintext: JSON.stringify(rxBundle),
+        senderPrivateKey: hipKeys.privateKey,
+        requesterPublicKey: requesterKey,
+        senderNonce: hipKeys.nonce,
+        requesterNonce,
+      });
+      const checksum = crypto.createHash("md5").update(JSON.stringify(rxBundle)).digest("hex");
       void hipPushHealthInformation(dataPushUrl, {
         pageNumber: 1,
         pageCount: 1,
         transactionId,
         entries: [
           {
-            content: encrypted.encryptedContent,
+            content: encryptedContent,
             media: "application/fhir+json",
-            checksum: encrypted.checksum,
+            checksum,
             careContextReference: ref,
           },
         ],
         keyMaterial: {
           cryptoAlg: "ECDH",
-          curve: "prime256v1",
-          dhPublicKey: { keyValue: encrypted.localPublicKeyHex, expiry: new Date(Date.now() + 3600000).toISOString() },
-          nonce: encrypted.nonce,
+          curve: "Curve25519",
+          dhPublicKey: {
+            keyValue: hipKeys.publicKey,
+            expiry: new Date(Date.now() + 3600000).toISOString(),
+            parameters: "Ephemeral public key",
+          },
+          nonce: hipKeys.nonce,
         },
       }, facilityId)
         .then(() =>
@@ -550,31 +593,39 @@ export function createAbdmCallbackRouter(): Router {
         24 * 60 * 60 * 1000
       );
       if (resolveAbdmMode() === "sandbox" && consentId) {
-        const keys = generateAbdmEcdhKeys();
-        const privateKeyHex = keys.ecdh.getPrivateKey("hex");
-        putAbdmRuntimeState(
-          `hiu-key:${consentId}`,
-          { privateKeyHex, publicKeyHex: keys.publicKeyHex, nonce: keys.nonce, consentId } satisfies HiuKeyMaterial,
-          60 * 60 * 1000
-        );
-        const dataPushUrl = `${abdmCallbackPublicUrl()}/api/v3/hiu/health-information/transfer`;
-        void hiuHealthInformationRequest({
-          hiRequest: {
-            consent: { id: consentId },
-            dateRange: (detail.permission as { dateRange?: unknown } | undefined)?.dateRange,
-            dataPushUrl,
-            keyMaterial: {
-              cryptoAlg: "ECDH",
-              curve: "prime256v1",
-              dhPublicKey: {
-                expiry: new Date(Date.now() + 3600000).toISOString(),
-                parameters: "Ephemeral public key",
-                keyValue: keys.publicKeyHex,
+        const existing = getAbdmRuntimeState<HiuKeyMaterial>(`hiu-key:${consentId}`);
+        const keys = existing || generateFideliusKeyMaterial();
+        if (!existing) {
+          putAbdmRuntimeState(
+            `hiu-key:${consentId}`,
+            { privateKey: keys.privateKey, publicKey: keys.publicKey, nonce: keys.nonce, consentId } satisfies HiuKeyMaterial,
+            60 * 60 * 1000
+          );
+        }
+        if (!getAbdmRuntimeState(`hiu-hi:${consentId}`)) {
+          putAbdmRuntimeState(`hiu-hi:${consentId}`, { consentId, requestedAt: Date.now() }, 60 * 60 * 1000);
+          const dataPushUrl = `${abdmCallbackPublicUrl()}/api/v3/hiu/health-information/transfer`;
+          void hiuHealthInformationRequest({
+            hiRequest: {
+              consent: { id: consentId },
+              dateRange: (detail.permission as { dateRange?: unknown } | undefined)?.dateRange,
+              dataPushUrl,
+              keyMaterial: {
+                cryptoAlg: "ECDH",
+                curve: "Curve25519",
+                dhPublicKey: {
+                  expiry: new Date(Date.now() + 3600000).toISOString(),
+                  parameters: "Ephemeral public key",
+                  keyValue: keys.publicKey,
+                },
+                nonce: keys.nonce,
               },
-              nonce: keys.nonce,
             },
-          },
-        }, facilityId).catch((err) => console.error("[ABDM] HIU health-information request failed", err));
+          }, facilityId).catch((err) => {
+            deleteAbdmRuntimeState(`hiu-hi:${consentId}`);
+            console.error("[ABDM] HIU health-information request failed", err);
+          });
+        }
       }
     }
     return ack(res, 200, { consentId });
@@ -597,13 +648,20 @@ export function createAbdmCallbackRouter(): Router {
     const keys = consentId ? getAbdmRuntimeState<HiuKeyMaterial>(`hiu-key:${consentId}`) : undefined;
     const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
     const senderKey = String(req.body?.keyMaterial?.dhPublicKey?.keyValue || "").trim();
+    const senderNonce = String(req.body?.keyMaterial?.nonce || "").trim();
     let decrypted = 0;
-    if (keys && senderKey) {
+    if (keys && senderKey && senderNonce) {
       for (const entry of entries) {
         const content = String((entry as { content?: string }).content || "");
         if (!content) continue;
         try {
-          decryptFhirPayloadWithDiffieHellman(content, keys.privateKeyHex, senderKey);
+          decryptFidelius({
+            encryptedData: content,
+            requesterPrivateKey: keys.privateKey,
+            senderPublicKey: senderKey,
+            senderNonce,
+            requesterNonce: keys.nonce,
+          });
           decrypted += 1;
         } catch (err) {
           console.error("[ABDM] HIU transfer decrypt failed", err);
@@ -646,6 +704,7 @@ export function createAbdmCallbackRouter(): Router {
         await hipLinkCareContext(
           {
             abhaAddress: pending.abhaAddress,
+            abhaNumber: pending.abhaNumber,
             patient: {
               referenceNumber: pending.patientId,
               display: pending.display,

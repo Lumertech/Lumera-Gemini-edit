@@ -19,6 +19,7 @@ import { denyUnlessPatientRecordRole } from "./patient-access.ts";
 import {
   hipGenerateLinkToken,
   hiuConsentRequestInit,
+  newRequestId,
 } from "./abdm-sandbox-client.ts";
 import { putAbdmRuntimeState, type HiuConsentMap, type PendingHipLink } from "./abdm-runtime-store.ts";
 import {
@@ -229,7 +230,22 @@ export function registerAbdmConsentRoutes(router: Router): void {
           .get(tenantId) as { hfr_id?: string } | undefined;
         const facilityId = String(facility?.hfr_id || "").trim();
         const yearOfBirth = patient.age ? new Date().getFullYear() - Number(patient.age) : undefined;
-        const tokenCall = await hipGenerateLinkToken(
+        const requestId = newRequestId();
+        putAbdmRuntimeState(
+          `hip-link:${requestId}`,
+          {
+            tenantId,
+            patientId,
+            facilityId,
+            abhaAddress: patient.abhaAddress,
+            abhaNumber: patient.abhaNumber,
+            careContextReference: ref,
+            display: String(req.body?.display || encounterId),
+            requestId,
+          } satisfies PendingHipLink,
+          30 * 60 * 1000
+        );
+        await hipGenerateLinkToken(
           {
             abhaAddress: patient.abhaAddress,
             abhaNumber: patient.abhaNumber,
@@ -237,20 +253,8 @@ export function registerAbdmConsentRoutes(router: Router): void {
             gender: patient.gender,
             yearOfBirth,
           },
-          facilityId
-        );
-        putAbdmRuntimeState(
-          `hip-link:${tokenCall.requestId}`,
-          {
-            tenantId,
-            patientId,
-            facilityId,
-            abhaAddress: patient.abhaAddress,
-            careContextReference: ref,
-            display: String(req.body?.display || encounterId),
-            requestId: tokenCall.requestId,
-          } satisfies PendingHipLink,
-          30 * 60 * 1000
+          facilityId,
+          requestId
         );
       } catch (err) {
         console.error("[ABDM] sandbox care-context link failed", err);

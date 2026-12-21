@@ -73,7 +73,7 @@ function claimValues(payload: jwt.JwtPayload, names: string[]): string[] {
   return out;
 }
 
-async function verifyGatewayJwt(token: string): Promise<boolean> {
+async function verifyGatewayJwt(token: string, facilityId = ""): Promise<boolean> {
   if (!token) return false;
   const decoded = jwt.decode(token, { complete: true });
   if (!decoded || typeof decoded === "string" || !decoded.header) return false;
@@ -93,6 +93,10 @@ async function verifyGatewayJwt(token: string): Promise<boolean> {
       const cm = readAbdmCmId().toLowerCase();
       const systems = claimValues(payload, ["system", "cmId", "cm_id"]).map((value) => value.toLowerCase());
       if (systems.length && cm && !systems.some((value) => value === cm || value === "sbx" || value === "abdm")) {
+        return false;
+      }
+      const facilityClaims = claimValues(payload, ["hipId", "hiuId", "hrpId", "serviceId", "service_id", "facilityId"]);
+      if (facilityId && facilityClaims.length && !facilityClaims.some((value) => value === facilityId)) {
         return false;
       }
       return true;
@@ -161,7 +165,7 @@ export async function authorizeNhaCallback(
   if (!token) return { ok: false, status: 401, error: "Missing gateway Authorization bearer token" };
 
   try {
-    const verified = await verifyGatewayJwt(token);
+    const verified = await verifyGatewayJwt(token, nhaCallbackFacilityId(req));
     if (!verified) return { ok: false, status: 401, error: "Invalid gateway Authorization token" };
   } catch {
     return { ok: false, status: 401, error: "Gateway token verification failed" };

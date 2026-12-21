@@ -251,7 +251,7 @@ export const abdmConsentArtefacts = pgTable(
 export const abdmRuntimeState = pgTable("abdm_runtime_state", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
-  expiresAt: integer("expires_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
 });
 
 export const plans = pgTable("plans", {

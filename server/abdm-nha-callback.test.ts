@@ -205,6 +205,20 @@ describe("NHA ABDM callback routing and auth", () => {
       });
       assert.equal(badToken.status, 401);
 
+      const unboundInit = await jsonRequest(
+        port,
+        "POST",
+        LINK_INIT,
+        { transactionId: "tx-missing-discover", patient: [{ referenceNumber: "x" }] },
+        {
+          Authorization: `Bearer ${token}`,
+          "REQUEST-ID": crypto.randomUUID(),
+          TIMESTAMP: new Date().toISOString(),
+          "X-HIP-ID": clinic.hfr,
+        }
+      );
+      assert.equal(unboundInit.status, 400);
+
       const discoverBody = {
         transactionId: "tx-link",
         patient: { id: clinic.abhaAddress, verifiedIdentifiers: [{ type: "ABHA_ADDRESS", value: clinic.abhaAddress }] },

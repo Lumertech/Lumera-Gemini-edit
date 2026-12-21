@@ -6,11 +6,20 @@
 
 import { getDb } from "./db.ts";
 
+function runtimeExpiryMs(value: string | number): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const raw = String(value || "").trim();
+  const asNumber = Number(raw);
+  if (Number.isFinite(asNumber) && asNumber > 1e12) return asNumber;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 const TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS abdm_runtime_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
-    expires_at INTEGER NOT NULL
+    expires_at TEXT NOT NULL
   )
 `;
 
@@ -22,7 +31,7 @@ export function putAbdmRuntimeState(key: string, value: unknown, ttlMs: number):
   const id = String(key || "").trim();
   if (!id) return;
   ensureTable();
-  const expiresAt = Date.now() + Math.max(1_000, ttlMs);
+  const expiresAt = new Date(Date.now() + Math.max(1_000, ttlMs)).toISOString();
   getDb()
     .prepare(
       `INSERT INTO abdm_runtime_state (key, value, expires_at) VALUES (?, ?, ?)
@@ -37,9 +46,9 @@ export function getAbdmRuntimeState<T>(key: string): T | undefined {
   ensureTable();
   const row = getDb()
     .prepare("SELECT value, expires_at FROM abdm_runtime_state WHERE key = ?")
-    .get(id) as { value: string; expires_at: number } | undefined;
+    .get(id) as { value: string; expires_at: string | number } | undefined;
   if (!row) return undefined;
-  if (Number(row.expires_at) <= Date.now()) {
+  if (runtimeExpiryMs(row.expires_at) <= Date.now()) {
     getDb().prepare("DELETE FROM abdm_runtime_state WHERE key = ?").run(id);
     return undefined;
   }
@@ -70,6 +79,7 @@ export type PendingHipLink = {
   patientId: string;
   facilityId: string;
   abhaAddress: string;
+  abhaNumber: string;
   careContextReference: string;
   display: string;
   requestId: string;
@@ -96,8 +106,17 @@ export type HiuConsentMap = {
 };
 
 export type HiuKeyMaterial = {
-  privateKeyHex: string;
-  publicKeyHex: string;
+  privateKey: string;
+  publicKey: string;
   nonce: string;
   consentId: string;
+};
+
+export type DiscoveredCareContext = {
+  tenantId: string;
+  facilityId: string;
+  patientId: string;
+  patientReference: string;
+  display: string;
+  careContexts: Array<{ referenceNumber: string; display: string }>;
 };

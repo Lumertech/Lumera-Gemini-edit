@@ -406,7 +406,7 @@ export const BOOTSTRAP_DDL = `
     CREATE TABLE IF NOT EXISTS abdm_runtime_state (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
-      expires_at INTEGER NOT NULL
+      expires_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS plans (

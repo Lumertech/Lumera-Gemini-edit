@@ -136,6 +136,31 @@ export function ensureDemoTenantLetterhead(database: SqlDatabase) {
   }
 }
 
+function migrateAbdmRuntimeExpiry(database: SqlDatabase): void {
+  try {
+    if (database.dialect === "postgres") {
+      database.exec("ALTER TABLE abdm_runtime_state ALTER COLUMN expires_at TYPE TEXT USING expires_at::text");
+      return;
+    }
+    const cols = database.prepare("PRAGMA table_info(abdm_runtime_state)").all() as Array<{ name: string; type: string }>;
+    const expiry = cols.find((col) => col.name === "expires_at");
+    if (!expiry || /text/i.test(String(expiry.type || ""))) return;
+    database.exec(`
+      CREATE TABLE abdm_runtime_state_new (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+      INSERT INTO abdm_runtime_state_new (key, value, expires_at)
+        SELECT key, value, CAST(expires_at AS TEXT) FROM abdm_runtime_state;
+      DROP TABLE abdm_runtime_state;
+      ALTER TABLE abdm_runtime_state_new RENAME TO abdm_runtime_state;
+    `);
+  } catch {
+    /* table may not exist yet, or the column is already text */
+  }
+}
+
 export function migrate(database: SqlDatabase) {
   database.exec(BOOTSTRAP_DDL);
   migratePrescriptionDraftKey(database);
@@ -315,10 +340,11 @@ export function migrate(database: SqlDatabase) {
       CREATE TABLE IF NOT EXISTS abdm_runtime_state (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL,
-        expires_at INTEGER NOT NULL
+        expires_at TEXT NOT NULL
       )
     `);
   } catch {}
+  migrateAbdmRuntimeExpiry(database);
 
   try {
     database.exec("ALTER TABLE dhis_transactions ADD COLUMN transaction_type TEXT DEFAULT 'OP_CONSULT'");
