@@ -172,6 +172,11 @@ describe("NHA ABDM callback routing and auth", () => {
       privateKey,
       { algorithm: "RS512", keyid: "sandbox-kid", expiresIn: "10m" }
     );
+    const otherClient = jwt.sign(
+      { sub: "other-client", iss: "https://dev.abdm.gov.in", clientId: "clinic-bridge" },
+      privateKey,
+      { algorithm: "RS512", keyid: "sandbox-kid", expiresIn: "10m" }
+    );
     const wrongIssuer = jwt.sign({ sub: "abdm-gateway", iss: "https://evil.example" }, privateKey, {
       algorithm: "RS512",
       keyid: "sandbox-kid",
@@ -234,6 +239,13 @@ describe("NHA ABDM callback routing and auth", () => {
         "X-HIP-ID": clinic.hfr,
       });
       assert.equal(foreign.status, 401);
+      const other = await jsonRequest(port, "POST", DISCOVER, body, {
+        Authorization: `Bearer ${otherClient}`,
+        "REQUEST-ID": crypto.randomUUID(),
+        TIMESTAMP: new Date().toISOString(),
+        "X-HIP-ID": clinic.hfr,
+      });
+      assert.equal(other.status, 401);
       putAbdmRuntimeState(
         "hiu-tx:tx-push",
         { tenantId: clinic.tenantId, consentId: "consent-push", facilityId: clinic.hfr },

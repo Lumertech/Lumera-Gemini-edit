@@ -745,7 +745,8 @@ export function createAbdmCallbackRouter(): Router {
       if (resolved.consentId) decrypted += drainPendingHiuTransfer(resolved.transactionId, resolved.consentId);
       return ack(res, 202, { transactionId: resolved.transactionId, decryptedEntries: decrypted });
     }
-    if (!listAbdmRuntimeStateKeys("hiu-hi:").length) {
+    const outstanding = listAbdmRuntimeStateKeys("hiu-hi:");
+    if (resolveAbdmMode() === "sandbox" && !outstanding.length) {
       return ack(res, 401, { error: "Unknown health-information transaction" });
     }
     const encoded = JSON.stringify(body);
@@ -756,8 +757,9 @@ export function createAbdmCallbackRouter(): Router {
     const pendingTransactions = new Set(
       pendingKeys.map((key) => key.slice("hiu-pending:".length).replace(/:[^:]+$/, ""))
     );
-    if (!transactionPages.length && pendingTransactions.size >= 8) {
-      return ack(res, 429, { error: "Too many pending health-information transfers" });
+    const pendingCap = Math.max(1, outstanding.length || 1);
+    if (!transactionPages.length && pendingTransactions.size >= pendingCap) {
+      return ack(res, 503, { error: "Too many pending health-information transfers" });
     }
     const pageNumber =
       body.pageNumber !== undefined && body.pageNumber !== null && String(body.pageNumber).trim() !== ""

@@ -126,7 +126,10 @@ async function verifyGatewayJwt(token: string, facilityId = "", allowPeerSession
       // called directly by the sending HIP, which authenticates with its own session token.
       if (!allowPeerSession) {
         if (ours && clientIds.some((id) => id === ours)) return false;
-        if (clientIds.some((id) => /^SBX_/i.test(id) && id !== ours)) return false;
+        const allowedClientIds = new Set(
+          ["sbx", "abdm", String(process.env.ABDM_JWT_EXPECTED_CLIENT_ID || "").trim().toLowerCase()].filter(Boolean)
+        );
+        if (clientIds.some((id) => !allowedClientIds.has(id.toLowerCase()))) return false;
       }
       const cm = readAbdmCmId().toLowerCase();
       const systems = claimValues(payload, ["system", "cmId", "cm_id"]).map((value) => value.toLowerCase());
