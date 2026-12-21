@@ -116,7 +116,7 @@ export interface DhisTransactionSummary {
   createdAt: string;
 }
 
-export type PolyclinicSpecialty =
+export type PolyclinicSpecialty = 
   | 'General Medicine'
   | 'Cardiology'
   | 'Pediatrics'
@@ -170,6 +170,17 @@ export interface Patient {
   breed?: string;
   /** Veterinary owner. Same value as the existing emergency / guardian contact. */
   ownerName?: string;
+  relationshipToHolder?:
+    | 'Self'
+    | 'Pet'
+    | 'Child'
+    | 'Spouse / Partner'
+    | 'Parent'
+    | 'Family Member'
+    | 'Friend / Caregiver'
+    | string;
+  primaryContactName?: string;
+  createNewMember?: boolean;
   gender: 'Male' | 'Female' | 'Other';
   phone: string;
   email?: string;
@@ -448,25 +459,25 @@ export interface GynecologyAssessment {
   nstBppStatus?: 'Not Done' | 'Reactive NST' | 'Non-Reactive — Repeat/BPP' | 'BPP 8/8 Reassuring';
   // FIGO PALM-COEIN AUB & Syndromic Care
   aubPalmCoeinClass?:
-  | 'Not Applicable'
-  | 'AUB-P (Polyp)'
-  | 'AUB-A (Adenomyosis)'
-  | 'AUB-L (Leiomyoma / Fibroid)'
-  | 'AUB-M (Malignancy / Hyperplasia)'
-  | 'AUB-C (Coagulopathy)'
-  | 'AUB-O (Ovulatory)'
-  | 'AUB-E (Endometrial)'
-  | 'AUB-I (Iatrogenic)';
+    | 'Not Applicable'
+    | 'AUB-P (Polyp)'
+    | 'AUB-A (Adenomyosis)'
+    | 'AUB-L (Leiomyoma / Fibroid)'
+    | 'AUB-M (Malignancy / Hyperplasia)'
+    | 'AUB-C (Coagulopathy)'
+    | 'AUB-O (Ovulatory)'
+    | 'AUB-E (Endometrial)'
+    | 'AUB-I (Iatrogenic)';
   vaginalDischargeSyndromic?: string;
   // Fertility, Ovulation Induction & Follicular Monitoring
   fertilityCycleDay?: number;
   ovulationInductionProtocol?:
-  | 'Natural Cycle'
-  | 'Letrozole 2.5 mg (CD2-6)'
-  | 'Letrozole 5 mg (CD2-6)'
-  | 'Clomiphene Citrate (CD2-6)'
-  | 'Gonadotropin (rFSH / hMG)'
-  | 'IUI / IVF Prep';
+    | 'Natural Cycle'
+    | 'Letrozole 2.5 mg (CD2-6)'
+    | 'Letrozole 5 mg (CD2-6)'
+    | 'Clomiphene Citrate (CD2-6)'
+    | 'Gonadotropin (rFSH / hMG)'
+    | 'IUI / IVF Prep';
   rightOvaryFollicleMm?: string;
   leftOvaryFollicleMm?: string;
   endometrialThicknessMm?: number;
@@ -480,10 +491,10 @@ export interface GynecologyAssessment {
   postpartumDays?: number;
   lochiaAndScarStatus?: string;
   lactationLatchStatus?:
-  | 'Exclusive BF — Good Latch'
-  | 'Latch Support Needed'
-  | 'Mixed / Top Feed'
-  | 'Lactation Suppressed';
+    | 'Exclusive BF — Good Latch'
+    | 'Latch Support Needed'
+    | 'Mixed / Top Feed'
+    | 'Lactation Suppressed';
   epdsPostnatalMood?: 'Normal (EPDS <10)' | 'Borderline (10-12) — Counsel' | 'High Risk (>=13) — Refer';
   vasomotorSeverity?: 'None' | 'Mild' | 'Moderate' | 'Severe Hot Flushes / Night Sweats';
   dexaTScoreSummary?: string;
@@ -510,6 +521,67 @@ export interface NeurologyAssessment {
   gaitAndCerebellar?: string;
   episodeFrequencyTriggers?: string;
   neuroimagingEegSummary?: string;
+}
+
+export interface VeterinaryAssessment {
+  clinicalMode?:
+    | 'Preventive & Vaccination'
+    | 'Tick-Fever & Internal Med'
+    | 'Dermatology, Ear & Dental'
+    | 'Surgery, Spay/Neuter & Bite';
+  species?: 'Dog' | 'Cat' | 'Bird' | 'Rabbit' | 'Other' | string;
+  breed?: string;
+  sexNeuterStatus?: 'Intact Male' | 'Neutered Male' | 'Intact Female' | 'Spayed Female';
+  bodyWeightKg?: number;
+  bodyConditionScore?: number;
+  rectalTempF?: number;
+  heartRateBpm?: number;
+  respRateMin?: number;
+  mucousMembrane?: 'Pink & Moist' | 'Pale / Anemic' | 'Icteric' | 'Congested / Brick Red' | 'Cyanotic';
+  crtSeconds?: string;
+  hydrationStatus?: string;
+  microchipId?: string;
+  ownerName?: string;
+  // Mode 1: Preventive & Vaccination
+  antiRabiesStatus?: string;
+  antiRabiesCertNo?: string;
+  coreVaccineStatus?: string;
+  dewormingProductAndDose?: string;
+  ectoparasiteProphylaxis?: string;
+  dietaryRegimen?: string;
+  // Mode 2: Tick-Fever & Internal Med
+  vectorSnap4DxStatus?:
+    | 'Not Tested'
+    | 'Negative'
+    | 'Ehrlichia +'
+    | 'Babesia +'
+    | 'Anaplasma +'
+    | 'Mixed Hemoprotozoa +';
+  parvoDistemperRapid?: string;
+  plateletCountLakhs?: number;
+  pcvPercent?: number;
+  fluidTherapyPlan?: string;
+  toxinExposureCheck?: string;
+  // Mode 3: Dermatology, Ear & Dental
+  pruritusScore0to10?: number;
+  lesionDistribution?: string;
+  skinScrapingCytology?: string;
+  otoscopyFindings?: string;
+  dentalTartarGrade?:
+    | 'Grade 0 (Clean)'
+    | 'Grade 1 (Mild)'
+    | 'Grade 2 (Moderate)'
+    | 'Grade 3-4 (Severe Periodontal)';
+  // Mode 4: Surgery, Spay/Neuter & Bite
+  asaRiskGrade?: 'ASA I' | 'ASA II' | 'ASA III' | 'ASA IV-E';
+  procedurePlanned?: string;
+  anesthesiaAnalgesiaProtocol?: string;
+  eCollarAndSutureDate?: string;
+  biteQuarantineStatus?:
+    | 'Not Applicable'
+    | 'Day 0 Bite Reported — 10d Observation'
+    | 'Day 5 Healthy'
+    | 'Day 10 Cleared';
 }
 
 export interface HomeopathyAssessment {
@@ -712,6 +784,7 @@ export interface SoapNote {
   cardiologyAssessment?: CardiologyAssessment;
   dermatologyAssessment?: DermatologyAssessment;
   pediatricAssessment?: PediatricAssessment;
+  veterinaryAssessment?: VeterinaryAssessment;
   homeopathyAssessment?: HomeopathyAssessment;
   orthopedicAssessment?: OrthopedicAssessment;
   ophthalmologyAssessment?: OphthalmologyAssessment;
@@ -772,7 +845,7 @@ export interface Prescription {
   clinicPhone: string;
   qrVerificationUrl?: string;
   whatsappSentStatus?: 'unsent' | 'queued' | 'delivered' | 'read';
-
+  
   // Dynamic specialty modules
   specialtyType?: PolyclinicSpecialty;
   physiotherapyAssessment?: PhysiotherapyAssessment;
@@ -781,6 +854,7 @@ export interface Prescription {
   cardiologyAssessment?: CardiologyAssessment;
   dermatologyAssessment?: DermatologyAssessment;
   pediatricAssessment?: PediatricAssessment;
+  veterinaryAssessment?: VeterinaryAssessment;
   homeopathyAssessment?: HomeopathyAssessment;
   orthopedicAssessment?: OrthopedicAssessment;
   ophthalmologyAssessment?: OphthalmologyAssessment;
