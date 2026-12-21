@@ -17,6 +17,7 @@ import {
   readAbdmHiuId,
 } from "./abdm-config.ts";
 import { assertAbdmSandboxCreds } from "./abdm-mode.ts";
+import { hasDurableAbdmRequestId, rememberDurableAbdmRequestId } from "./abdm-runtime-store.ts";
 
 export type AbdmFetch = typeof fetch;
 
@@ -56,18 +57,37 @@ export function rememberAbdmOutboundRequestId(requestId: string): void {
   const id = String(requestId || "").trim();
   if (!id) return;
   outboundRequestIds.set(id, Date.now());
+  try {
+    rememberDurableAbdmRequestId(id);
+  } catch {
+    /* db may be unavailable during isolated unit tests */
+  }
 }
 
 export function hasAbdmOutboundRequestId(requestId: string): boolean {
   const id = String(requestId || "").trim();
   if (!id) return false;
   const at = outboundRequestIds.get(id);
-  if (!at) return false;
-  if (Date.now() - at > 30 * 60 * 1000) {
-    outboundRequestIds.delete(id);
+  if (at && Date.now() - at <= 30 * 60 * 1000) return true;
+  if (at) outboundRequestIds.delete(id);
+  try {
+    return hasDurableAbdmRequestId(id);
+  } catch {
     return false;
   }
-  return true;
+}
+
+function assertGatewayOk(status: number, json: Record<string, unknown>, label: string): void {
+  if (status >= 200 && status < 300) return;
+  throw Object.assign(new Error(`${label} failed with HTTP ${status}`), { status: 502, details: json });
+}
+
+type HiecmCallOpts = { hip?: boolean; hiu?: boolean; linkToken?: string; facilityId?: string };
+
+function resolveFacilityId(opts: HiecmCallOpts | undefined, role: "hip" | "hiu"): string {
+  const fromCall = String(opts?.facilityId || "").trim();
+  if (fromCall) return fromCall;
+  return role === "hiu" ? readAbdmHiuId() : readAbdmHipId();
 }
 
 export function isoTimestamp(now = new Date()): string {
@@ -294,13 +314,19 @@ export async function fetchAbhaProfile(abhaToken: string): Promise<Record<string
 async function hiecmPost(
   path: string,
   body: unknown,
-  opts?: { hip?: boolean; hiu?: boolean; linkToken?: string }
+  opts?: HiecmCallOpts
 ): Promise<{ status: number; json: Record<string, unknown>; requestId: string }> {
   const session = await getAbdmGatewaySession();
   const requestId = newRequestId();
   rememberAbdmOutboundRequestId(requestId);
-  const hipId = opts?.hip ? readAbdmHipId() : "";
-  const hiuId = opts?.hiu ? readAbdmHiuId() : "";
+  const hipId = opts?.hip ? resolveFacilityId(opts, "hip") : "";
+  const hiuId = opts?.hiu ? resolveFacilityId(opts, "hiu") : "";
+  if (opts?.hip && !hipId) {
+    throw Object.assign(new Error("HIP call requires a facility id"), { status: 503 });
+  }
+  if (opts?.hiu && !hiuId) {
+    throw Object.assign(new Error("HIU call requires a facility id"), { status: 503 });
+  }
   const res = await abdmFetch(`${abdmHiecmBaseUrl()}${path}`, {
     method: "POST",
     headers: gatewayHeaders({
@@ -313,6 +339,7 @@ async function hiecmPost(
     body: JSON.stringify(body),
   });
   const json = await readJson(res);
+  assertGatewayOk(res.status, json, path);
   return { status: res.status, json, requestId };
 }
 
@@ -325,75 +352,81 @@ export async function updateAbdmBridgeUrl(url: string) {
     headers: gatewayHeaders({ token: session.accessToken, requestId }),
     body: JSON.stringify({ url }),
   });
-  return { status: res.status, json: await readJson(res), requestId };
+  const json = await readJson(res);
+  assertGatewayOk(res.status, json, "bridge url");
+  return { status: res.status, json, requestId };
 }
 
-export async function hipGenerateLinkToken(body: unknown) {
-  return hiecmPost("/v3/token/generate-token", body, { hip: true });
+export async function hipGenerateLinkToken(body: unknown, facilityId?: string) {
+  return hiecmPost("/v3/token/generate-token", body, { hip: true, facilityId });
 }
 
-export async function hipLinkCareContext(body: unknown, linkToken?: string) {
-  return hiecmPost("/hip/v3/link/carecontext", body, { hip: true, linkToken });
+export async function hipLinkCareContext(body: unknown, linkToken?: string, facilityId?: string) {
+  return hiecmPost("/hip/v3/link/carecontext", body, { hip: true, linkToken, facilityId });
 }
 
-export async function hipNotifyCareContext(body: unknown, linkToken?: string) {
-  return hiecmPost("/hip/v3/link/context/notify", body, { hip: true, linkToken });
+export async function hipNotifyCareContext(body: unknown, linkToken?: string, facilityId?: string) {
+  return hiecmPost("/hip/v3/link/context/notify", body, { hip: true, linkToken, facilityId });
 }
 
-export async function hipOnDiscover(body: unknown) {
-  return hiecmPost("/user-initiated-linking/v3/patient/care-context/on-discover", body, { hip: true });
+export async function hipOnDiscover(body: unknown, facilityId?: string) {
+  return hiecmPost("/user-initiated-linking/v3/patient/care-context/on-discover", body, { hip: true, facilityId });
 }
 
-export async function hipOnLinkInit(body: unknown) {
-  return hiecmPost("/user-initiated-linking/v3/link/care-context/on-init", body, { hip: true });
+export async function hipOnLinkInit(body: unknown, facilityId?: string) {
+  return hiecmPost("/user-initiated-linking/v3/link/care-context/on-init", body, { hip: true, facilityId });
 }
 
-export async function hipOnLinkConfirm(body: unknown) {
-  return hiecmPost("/user-initiated-linking/v3/link/care-context/on-confirm", body, { hip: true });
+export async function hipOnLinkConfirm(body: unknown, facilityId?: string) {
+  return hiecmPost("/user-initiated-linking/v3/link/care-context/on-confirm", body, { hip: true, facilityId });
 }
 
-export async function hipConsentOnNotify(body: unknown) {
-  return hiecmPost("/consent/v3/request/hip/on-notify", body, { hip: true });
+export async function hipConsentOnNotify(body: unknown, facilityId?: string) {
+  return hiecmPost("/consent/v3/request/hip/on-notify", body, { hip: true, facilityId });
 }
 
-export async function hipHealthInfoOnRequest(body: unknown) {
-  return hiecmPost("/data-flow/v3/health-information/hip/on-request", body, { hip: true });
+export async function hipHealthInfoOnRequest(body: unknown, facilityId?: string) {
+  return hiecmPost("/data-flow/v3/health-information/hip/on-request", body, { hip: true, facilityId });
 }
 
-export async function hipHealthInfoNotify(body: unknown) {
-  return hiecmPost("/data-flow/v3/health-information/notify", body, { hip: true });
+export async function hipHealthInfoNotify(body: unknown, facilityId?: string) {
+  return hiecmPost("/data-flow/v3/health-information/notify", body, { hip: true, facilityId });
 }
 
-export async function hipPushHealthInformation(dataPushUrl: string, body: unknown) {
+export async function hipPushHealthInformation(dataPushUrl: string, body: unknown, facilityId?: string) {
   const session = await getAbdmGatewaySession();
   const requestId = newRequestId();
   rememberAbdmOutboundRequestId(requestId);
+  const hipId = String(facilityId || readAbdmHipId() || "").trim();
+  if (!hipId) throw Object.assign(new Error("HIP push requires a facility id"), { status: 503 });
   const res = await abdmFetch(dataPushUrl, {
     method: "POST",
-    headers: gatewayHeaders({ token: session.accessToken, requestId, hipId: readAbdmHipId() || undefined }),
+    headers: gatewayHeaders({ token: session.accessToken, requestId, hipId }),
     body: JSON.stringify(body),
   });
-  return { status: res.status, json: await readJson(res), requestId };
+  const json = await readJson(res);
+  assertGatewayOk(res.status, json, "health information push");
+  return { status: res.status, json, requestId };
 }
 
-export async function hiuConsentRequestInit(body: unknown) {
-  return hiecmPost("/consent/v3/request/init", body, { hiu: true });
+export async function hiuConsentRequestInit(body: unknown, facilityId?: string) {
+  return hiecmPost("/consent/v3/request/init", body, { hiu: true, facilityId });
 }
 
-export async function hiuConsentRequestStatus(body: unknown) {
-  return hiecmPost("/consent/v3/request/status", body, { hiu: true });
+export async function hiuConsentRequestStatus(body: unknown, facilityId?: string) {
+  return hiecmPost("/consent/v3/request/status", body, { hiu: true, facilityId });
 }
 
-export async function hiuConsentFetch(body: unknown) {
-  return hiecmPost("/consent/v3/fetch", body, { hiu: true });
+export async function hiuConsentFetch(body: unknown, facilityId?: string) {
+  return hiecmPost("/consent/v3/fetch", body, { hiu: true, facilityId });
 }
 
-export async function hiuConsentOnNotify(body: unknown) {
-  return hiecmPost("/consent/v3/request/hiu/on-notify", body, { hiu: true });
+export async function hiuConsentOnNotify(body: unknown, facilityId?: string) {
+  return hiecmPost("/consent/v3/request/hiu/on-notify", body, { hiu: true, facilityId });
 }
 
-export async function hiuHealthInformationRequest(body: unknown) {
-  return hiecmPost("/data-flow/v3/health-information/request", body, { hiu: true });
+export async function hiuHealthInformationRequest(body: unknown, facilityId?: string) {
+  return hiecmPost("/data-flow/v3/health-information/request", body, { hiu: true, facilityId });
 }
 
 export async function fetchAbdmJwks(): Promise<JwkRsa[]> {

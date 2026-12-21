@@ -18,6 +18,8 @@ import {
   encryptFhirPayloadWithDiffieHellman,
   findTenantArtefactByConsentId,
   findTenantEncounterDoctor,
+  decryptFhirPayloadWithDiffieHellman,
+  generateAbdmEcdhKeys,
 } from "./abdm-internal.ts";
 import { createPrescriptionBundle } from "./fhir.ts";
 import { authorizeNhaCallback, nhaCallbackFacilityId, nhaRequestId } from "./abdm-callback-auth.ts";
@@ -28,12 +30,22 @@ import {
   hipOnDiscover,
   hipOnLinkConfirm,
   hipOnLinkInit,
+  hipLinkCareContext,
+  hipNotifyCareContext,
   hipPushHealthInformation,
   hiuConsentFetch,
   hiuConsentOnNotify,
   hiuHealthInformationRequest,
 } from "./abdm-sandbox-client.ts";
 import { abdmCallbackPublicUrl } from "./abdm-config.ts";
+import {
+  getAbdmRuntimeState,
+  putAbdmRuntimeState,
+  type HiuConsentMap,
+  type HiuKeyMaterial,
+  type PendingHipLink,
+  type PendingLinkInit,
+} from "./abdm-runtime-store.ts";
 
 function tenantIdFromFacility(req: Request): string | null {
   const headerId = nhaCallbackFacilityId(req);
@@ -42,6 +54,49 @@ function tenantIdFromFacility(req: Request): string | null {
     .prepare("SELECT id FROM tenants WHERE hfr_id = ? AND TRIM(hfr_id) != ''")
     .get(headerId) as { id: string } | undefined;
   return tenant?.id || null;
+}
+
+function responseRequestId(body: unknown): string {
+  if (!body || typeof body !== "object") return "";
+  const rec = body as Record<string, unknown>;
+  const response = rec.response;
+  if (response && typeof response === "object") {
+    return String((response as Record<string, unknown>).requestId || "").trim();
+  }
+  return String(rec.requestId || "").trim();
+}
+
+function resolveHiuPatientId(tenantId: string, req: Request): string {
+  const bodyPatient = String(req.body?.patientId || req.body?.patient_id || "").trim();
+  if (bodyPatient && getTenantPatient(tenantId, bodyPatient)) return bodyPatient;
+  const notification = (req.body?.notification || {}) as Record<string, unknown>;
+  const consent = (req.body?.consent || {}) as Record<string, unknown>;
+  const detail = (consent.consentDetail || consent) as Record<string, unknown>;
+  const ids = [
+    notification.consentRequestId,
+    req.body?.consentRequestId,
+    detail.consentId,
+    consent.consentId,
+    req.body?.consentId,
+    ...(Array.isArray(notification.consentArtefacts)
+      ? notification.consentArtefacts.map((item) => (item as { id?: string }).id)
+      : []),
+  ]
+    .map((value) => String(value || "").trim())
+    .filter(Boolean);
+  for (const id of ids) {
+    const mapped = getAbdmRuntimeState<HiuConsentMap>(`hiu:${id}`);
+    if (mapped?.tenantId === tenantId && mapped.patientId) return mapped.patientId;
+    const artefact = findTenantArtefactByConsentId(tenantId, id);
+    if (artefact?.patientId) return String(artefact.patientId);
+  }
+  const abha = String(
+    (detail.patient as { id?: string } | undefined)?.id ||
+      (notification.patient as { id?: string } | undefined)?.id ||
+      ""
+  ).trim();
+  const row = abha ? findTenantPatientByAbha(tenantId, abha, abha) : undefined;
+  return row ? mapPatient(row).id : "";
 }
 
 function identifiersFromDiscover(body: Record<string, unknown>): { abhaNumber: string; abhaAddress: string } {
@@ -117,18 +172,31 @@ export function createAbdmCallbackRouter(): Router {
     const row = findTenantPatientByAbha(tenantId, abhaNumber, abhaAddress);
     const transactionId = String(body.transactionId || "").trim();
     const requestId = nhaRequestId(req);
+    const facilityId = nhaCallbackFacilityId(req);
     if (!row) {
       if (resolveAbdmMode() === "sandbox") {
         void hipOnDiscover({
           transactionId,
           error: { code: 1000, message: "No patient found" },
           response: { requestId },
-        }).catch((err) => console.error("[ABDM] on-discover failed", err));
+        }, facilityId).catch((err) => console.error("[ABDM] on-discover failed", err));
       }
       return ack(res, 202, { found: false, careContexts: [] });
     }
     const patient = mapPatient(row);
     const careContexts = careContextsForPatient(tenantId, patient.id);
+    putAbdmRuntimeState(
+      `discover:${transactionId || requestId}`,
+      {
+        tenantId,
+        facilityId,
+        patientId: patient.id,
+        patientReference: patient.uhid,
+        display: patient.name,
+        careContexts,
+      },
+      30 * 60 * 1000
+    );
     if (resolveAbdmMode() === "sandbox") {
       void hipOnDiscover({
         transactionId,
@@ -139,7 +207,7 @@ export function createAbdmCallbackRouter(): Router {
           matchedBy: abhaAddress ? ["ABHA_ADDRESS"] : ["ABHA_NUMBER"],
         },
         response: { requestId },
-      }).catch((err) => console.error("[ABDM] on-discover failed", err));
+      }, facilityId).catch((err) => console.error("[ABDM] on-discover failed", err));
     }
     return ack(res, 202, {
       found: true,
@@ -153,8 +221,31 @@ export function createAbdmCallbackRouter(): Router {
     const tenantId = tenantIdFromFacility(req);
     if (!tenantId) return ack(res, 401, { error: "Unknown facility" });
     const requestId = nhaRequestId(req);
+    const facilityId = nhaCallbackFacilityId(req);
     const transactionId = String(req.body?.transactionId || "").trim();
+    const discovered = getAbdmRuntimeState<{
+      patientId: string;
+      patientReference: string;
+      display: string;
+      careContexts: Array<{ referenceNumber: string; display: string }>;
+    }>(`discover:${transactionId}`);
     const linkRef = `link-${crypto.randomUUID().slice(0, 8)}`;
+    const otp = resolveAbdmMode() === "sandbox" ? "123456" : String(crypto.randomInt(100000, 999999));
+    putAbdmRuntimeState(
+      `link:${linkRef}`,
+      {
+        tenantId,
+        facilityId,
+        transactionId,
+        linkRef,
+        otp,
+        patientId: discovered?.patientId || "",
+        patientReference: discovered?.patientReference || "",
+        display: discovered?.display || "",
+        careContexts: discovered?.careContexts || [],
+      } satisfies PendingLinkInit,
+      10 * 60 * 1000
+    );
     if (resolveAbdmMode() === "sandbox") {
       void hipOnLinkInit({
         transactionId,
@@ -164,7 +255,7 @@ export function createAbdmCallbackRouter(): Router {
           meta: { communicationMedium: "MOBILE", communicationHint: "OTP", communicationExpiry: new Date(Date.now() + 600000).toISOString() },
         },
         response: { requestId },
-      }).catch((err) => console.error("[ABDM] on-init failed", err));
+      }, facilityId).catch((err) => console.error("[ABDM] on-init failed", err));
     }
     return ack(res, 202, { linkRefNumber: linkRef });
   };
@@ -174,29 +265,44 @@ export function createAbdmCallbackRouter(): Router {
     const tenantId = tenantIdFromFacility(req);
     if (!tenantId) return ack(res, 401, { error: "Unknown facility" });
     const requestId = nhaRequestId(req);
-    const patientRef = String(req.body?.confirmation?.token || req.body?.patientId || "").trim();
+    const facilityId = nhaCallbackFacilityId(req);
+    const confirmation = (req.body?.confirmation || {}) as Record<string, unknown>;
+    const linkRef = String(confirmation.linkRefNumber || req.body?.linkRefNumber || "").trim();
+    const token = String(confirmation.token || req.body?.token || "").trim();
+    const pending = linkRef ? getAbdmRuntimeState<PendingLinkInit>(`link:${linkRef}`) : undefined;
+    if (!pending || pending.tenantId !== tenantId || !token || token !== pending.otp) {
+      if (resolveAbdmMode() === "sandbox") {
+        void hipOnLinkConfirm({
+          error: { code: 1000, message: "OTP or link reference is invalid" },
+          response: { requestId },
+        }, facilityId).catch((err) => console.error("[ABDM] on-confirm failed", err));
+      }
+      return res.status(400).json({
+        error: "OTP or link reference is invalid",
+        abdmMode: resolveAbdmMode(),
+        sandboxNotice: NHA_SANDBOX_NOTICE,
+      });
+    }
     if (resolveAbdmMode() === "sandbox") {
       void hipOnLinkConfirm({
         patient: {
-          referenceNumber: patientRef || tenantId,
-          display: "linked",
-          careContexts: [],
+          referenceNumber: pending.patientReference || pending.patientId,
+          display: pending.display || "linked",
+          careContexts: pending.careContexts,
         },
         response: { requestId },
-      }).catch((err) => console.error("[ABDM] on-confirm failed", err));
+      }, facilityId).catch((err) => console.error("[ABDM] on-confirm failed", err));
     }
-    const patientId = String(req.body?.patientId || req.body?.patient_id || "").trim();
-    if (patientId && getTenantPatient(tenantId, patientId)) {
-      const persistId = String(req.body?.consentId || `hip-link-${crypto.randomUUID().slice(0, 8)}`);
+    if (pending.patientId && getTenantPatient(tenantId, pending.patientId)) {
       storeConsentArtefact(
         tenantId,
-        patientId,
-        { consentId: persistId, kind: "hip_link_confirm", status: "LINKED", purpose: "hip_link_confirm" },
+        pending.patientId,
+        { consentId: linkRef, kind: "hip_link_confirm", status: "LINKED", purpose: "hip_link_confirm" },
         { name: "ABDM callback" },
         "gateway_signed"
       );
     }
-    return ack(res, 202);
+    return ack(res, 202, { linkRefNumber: linkRef });
   };
 
   const hipConsentNotify = async (req: Request, res: Response) => {
@@ -241,7 +347,7 @@ export function createAbdmCallbackRouter(): Router {
       void hipConsentOnNotify({
         acknowledgement: { status: "OK", consentId },
         response: { requestId: nhaRequestId(req) },
-      }).catch((err) => console.error("[ABDM] hip on-notify ack failed", err));
+      }, nhaCallbackFacilityId(req)).catch((err) => console.error("[ABDM] hip on-notify ack failed", err));
     }
     return ack(res, 202, {
       consentId,
@@ -274,7 +380,7 @@ export function createAbdmCallbackRouter(): Router {
       void hipHealthInfoOnRequest({
         hiRequest: { transactionId, sessionStatus: "ACKNOWLEDGED" },
         response: { requestId: nhaRequestId(req) },
-      }).catch((err) => console.error("[ABDM] hip on-request ack failed", err));
+      }, nhaCallbackFacilityId(req)).catch((err) => console.error("[ABDM] hip on-request ack failed", err));
     }
     const patient = mapPatient(row);
     const encounterId = String(req.body?.encounterId || "").trim();
@@ -324,6 +430,7 @@ export function createAbdmCallbackRouter(): Router {
     const encrypted = encryptFhirPayloadWithDiffieHellman(rxBundle, keyMaterial.dhPublicKey?.keyValue);
     const dataPushUrl = String(hiRequest.dataPushUrl || req.body?.dataPushUrl || "").trim();
     if (resolveAbdmMode() === "sandbox" && dataPushUrl) {
+      const facilityId = nhaCallbackFacilityId(req);
       void hipPushHealthInformation(dataPushUrl, {
         pageNumber: 1,
         pageCount: 1,
@@ -338,21 +445,21 @@ export function createAbdmCallbackRouter(): Router {
         ],
         keyMaterial: {
           cryptoAlg: "ECDH",
-          curve: "Curve25519",
+          curve: "prime256v1",
           dhPublicKey: { keyValue: encrypted.localPublicKeyHex, expiry: new Date(Date.now() + 3600000).toISOString() },
           nonce: encrypted.nonce,
         },
-      })
+      }, facilityId)
         .then(() =>
           hipHealthInfoNotify({
             notification: {
               consentId: grantId,
               transactionId,
               doneAt: new Date().toISOString(),
-              notifier: { type: "HIP", id: nhaCallbackFacilityId(req) },
-              statusNotification: { sessionStatus: "TRANSFERRED", hipId: nhaCallbackFacilityId(req) },
+              notifier: { type: "HIP", id: facilityId },
+              statusNotification: { sessionStatus: "TRANSFERRED", hipId: facilityId },
             },
-          })
+          }, facilityId)
         )
         .catch((err) => console.error("[ABDM] health information push failed", err));
     }
@@ -367,7 +474,8 @@ export function createAbdmCallbackRouter(): Router {
     const consentRequestId = String(notification.consentRequestId || req.body?.consentRequestId || "").trim();
     const status = String(notification.status || req.body?.status || "").toUpperCase();
     const artefacts = Array.isArray(notification.consentArtefacts) ? notification.consentArtefacts : [];
-    const patientId = String(req.body?.patientId || "").trim();
+    const patientId = resolveHiuPatientId(tenantId, req);
+    const facilityId = nhaCallbackFacilityId(req);
     if (patientId && getTenantPatient(tenantId, patientId) && consentRequestId) {
       storeConsentArtefact(
         tenantId,
@@ -381,6 +489,11 @@ export function createAbdmCallbackRouter(): Router {
         { name: "ABDM callback" },
         "gateway_signed"
       );
+      putAbdmRuntimeState(
+        `hiu:${consentRequestId}`,
+        { tenantId, patientId, facilityId, localConsentRequestId: consentRequestId, abhaAddress: "" } satisfies HiuConsentMap,
+        24 * 60 * 60 * 1000
+      );
     }
     if (resolveAbdmMode() === "sandbox") {
       const acknowledgement = (artefacts.length ? artefacts : [{ id: consentRequestId }]).map((item) => ({
@@ -390,10 +503,18 @@ export function createAbdmCallbackRouter(): Router {
       void hiuConsentOnNotify({
         acknowledgement,
         response: { requestId: nhaRequestId(req) },
-      }).catch((err) => console.error("[ABDM] hiu on-notify ack failed", err));
+      }, facilityId).catch((err) => console.error("[ABDM] hiu on-notify ack failed", err));
       for (const item of artefacts) {
         const id = String((item as { id?: string }).id || "").trim();
-        if (id) void hiuConsentFetch({ consentId: id }).catch((err) => console.error("[ABDM] consent fetch failed", err));
+        if (!id) continue;
+        if (patientId) {
+          putAbdmRuntimeState(
+            `hiu:${id}`,
+            { tenantId, patientId, facilityId, localConsentRequestId: consentRequestId, abhaAddress: "" } satisfies HiuConsentMap,
+            24 * 60 * 60 * 1000
+          );
+        }
+        void hiuConsentFetch({ consentId: id }, facilityId).catch((err) => console.error("[ABDM] consent fetch failed", err));
       }
     }
     return ack(res, 200, { consentRequestId, consentStatus: status });
@@ -406,7 +527,8 @@ export function createAbdmCallbackRouter(): Router {
     const consent = (req.body?.consent || req.body || {}) as Record<string, unknown>;
     const detail = (consent.consentDetail || consent) as Record<string, unknown>;
     const consentId = String(detail.consentId || consent.consentId || req.body?.consentId || "").trim();
-    const patientId = String(req.body?.patientId || "").trim();
+    const patientId = resolveHiuPatientId(tenantId, req);
+    const facilityId = nhaCallbackFacilityId(req);
     if (patientId && consentId && getTenantPatient(tenantId, patientId)) {
       storeConsentArtefact(
         tenantId,
@@ -422,7 +544,19 @@ export function createAbdmCallbackRouter(): Router {
         { name: "ABDM callback" },
         "gateway_signed"
       );
+      putAbdmRuntimeState(
+        `hiu:${consentId}`,
+        { tenantId, patientId, facilityId, localConsentRequestId: consentId, abhaAddress: "" } satisfies HiuConsentMap,
+        24 * 60 * 60 * 1000
+      );
       if (resolveAbdmMode() === "sandbox" && consentId) {
+        const keys = generateAbdmEcdhKeys();
+        const privateKeyHex = keys.ecdh.getPrivateKey("hex");
+        putAbdmRuntimeState(
+          `hiu-key:${consentId}`,
+          { privateKeyHex, publicKeyHex: keys.publicKeyHex, nonce: keys.nonce, consentId } satisfies HiuKeyMaterial,
+          60 * 60 * 1000
+        );
         const dataPushUrl = `${abdmCallbackPublicUrl()}/api/v3/hiu/health-information/transfer`;
         void hiuHealthInformationRequest({
           hiRequest: {
@@ -431,12 +565,16 @@ export function createAbdmCallbackRouter(): Router {
             dataPushUrl,
             keyMaterial: {
               cryptoAlg: "ECDH",
-              curve: "Curve25519",
-              dhPublicKey: { expiry: new Date(Date.now() + 3600000).toISOString(), parameters: "Curve25519/32byte random key", keyValue: "" },
-              nonce: crypto.randomBytes(32).toString("base64"),
+              curve: "prime256v1",
+              dhPublicKey: {
+                expiry: new Date(Date.now() + 3600000).toISOString(),
+                parameters: "Ephemeral public key",
+                keyValue: keys.publicKeyHex,
+              },
+              nonce: keys.nonce,
             },
           },
-        }).catch((err) => console.error("[ABDM] HIU health-information request failed", err));
+        }, facilityId).catch((err) => console.error("[ABDM] HIU health-information request failed", err));
       }
     }
     return ack(res, 200, { consentId });
@@ -453,7 +591,90 @@ export function createAbdmCallbackRouter(): Router {
     if (!(await requireCallback(req, res, { roleHeader: "hiu" }))) return;
     const tenantId = tenantIdFromFacility(req);
     if (!tenantId) return ack(res, 401, { error: "Unknown facility" });
-    return ack(res, 202, { transactionId: String(req.body?.transactionId || "") });
+    const transactionId = String(req.body?.transactionId || "").trim();
+    const hiRequest = (req.body?.hiRequest || {}) as { consent?: { id?: string } };
+    const consentId = String(req.body?.consentId || hiRequest.consent?.id || "").trim();
+    const keys = consentId ? getAbdmRuntimeState<HiuKeyMaterial>(`hiu-key:${consentId}`) : undefined;
+    const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+    const senderKey = String(req.body?.keyMaterial?.dhPublicKey?.keyValue || "").trim();
+    let decrypted = 0;
+    if (keys && senderKey) {
+      for (const entry of entries) {
+        const content = String((entry as { content?: string }).content || "");
+        if (!content) continue;
+        try {
+          decryptFhirPayloadWithDiffieHellman(content, keys.privateKeyHex, senderKey);
+          decrypted += 1;
+        } catch (err) {
+          console.error("[ABDM] HIU transfer decrypt failed", err);
+        }
+      }
+    }
+    return ack(res, 202, { transactionId, decryptedEntries: decrypted });
+  };
+
+  const hiuOnInit = async (req: Request, res: Response) => {
+    if (!(await requireCallback(req, res, { roleHeader: "hiu", answersOutbound: resolveAbdmMode() === "sandbox" }))) return;
+    const tenantId = tenantIdFromFacility(req);
+    if (!tenantId) return ack(res, 401, { error: "Unknown facility" });
+    const outboundId = responseRequestId(req.body);
+    const pending = outboundId ? getAbdmRuntimeState<HiuConsentMap>(`hiu-out:${outboundId}`) : undefined;
+    const nhaId = String(req.body?.consentRequest?.id || req.body?.consentRequestId || "").trim();
+    if (pending && pending.tenantId === tenantId && nhaId) {
+      putAbdmRuntimeState(`hiu:${nhaId}`, { ...pending, localConsentRequestId: pending.localConsentRequestId }, 24 * 60 * 60 * 1000);
+      putAbdmRuntimeState(`hiu:${pending.localConsentRequestId}`, pending, 24 * 60 * 60 * 1000);
+      if (getTenantPatient(tenantId, pending.patientId)) {
+        storeConsentArtefact(
+          tenantId,
+          pending.patientId,
+          { consentId: nhaId, kind: "hiu_consent_init", status: "REQUESTED", purpose: "hiu_consent_init" },
+          { name: "ABDM callback" },
+          "gateway_signed"
+        );
+      }
+    }
+    return ack(res, 202, { consentRequestId: nhaId });
+  };
+
+  const hipOnGenerateToken = async (req: Request, res: Response) => {
+    if (!(await requireCallback(req, res, { roleHeader: "hip", answersOutbound: resolveAbdmMode() === "sandbox" }))) return;
+    const outboundId = responseRequestId(req.body);
+    const pending = outboundId ? getAbdmRuntimeState<PendingHipLink>(`hip-link:${outboundId}`) : undefined;
+    const linkToken = String(req.body?.linkToken || req.body?.token || "").trim();
+    if (pending && linkToken && resolveAbdmMode() === "sandbox") {
+      try {
+        await hipLinkCareContext(
+          {
+            abhaAddress: pending.abhaAddress,
+            patient: {
+              referenceNumber: pending.patientId,
+              display: pending.display,
+              careContexts: [{ referenceNumber: pending.careContextReference, display: pending.display }],
+              hiType: "Prescription",
+              count: 1,
+            },
+          },
+          linkToken,
+          pending.facilityId
+        );
+        await hipNotifyCareContext(
+          {
+            notification: {
+              patient: { id: pending.abhaAddress },
+              careContext: { patientReference: pending.patientId, careContextReference: pending.careContextReference },
+              hiTypes: ["Prescription"],
+              date: new Date().toISOString(),
+              hip: { id: pending.facilityId },
+            },
+          },
+          linkToken,
+          pending.facilityId
+        );
+      } catch (err) {
+        console.error("[ABDM] HIP link after token failed", err);
+      }
+    }
+    return ack(res, 202);
   };
 
   const passthroughAck = (roleHeader: "hip" | "hiu" | "either") => async (req: Request, res: Response) => {
@@ -480,9 +701,9 @@ export function createAbdmCallbackRouter(): Router {
     ["/v3/hiu/consent/on-fetch", hiuOnFetch],
     ["/api/v3/hiu/health-information/on-request", hiuOnRequest],
     ["/v3/hiu/health-information/on-request", hiuOnRequest],
-    ["/api/v3/hiu/consent/request/on-init", passthroughAck("hiu")],
+    ["/api/v3/hiu/consent/request/on-init", hiuOnInit],
     ["/api/v3/hiu/consent/request/on-status", passthroughAck("hiu")],
-    ["/api/v3/hip/token/on-generate-token", passthroughAck("hip")],
+    ["/api/v3/hip/token/on-generate-token", hipOnGenerateToken],
     ["/api/v3/link/on_carecontext", passthroughAck("hip")],
     ["/api/v3/links/context/on-notify", passthroughAck("hip")],
     ["/api/v3/patients/sms/on-notify", passthroughAck("hip")],

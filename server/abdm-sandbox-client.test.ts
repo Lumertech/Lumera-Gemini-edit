@@ -11,10 +11,13 @@ import {
   decryptWithAbhaPrivateKeyForTests,
   encryptWithAbhaPublicKey,
   getAbdmGatewaySession,
+  hasAbdmOutboundRequestId,
+  rememberAbdmOutboundRequestId,
   requestAbhaAadhaarOtp,
   resetAbdmSandboxClientForTests,
   setAbdmFetchForTests,
 } from "./abdm-sandbox-client.ts";
+import { getDb, initDatabase } from "./db.ts";
 
 const ENV_KEYS = [
   "ABDM_MODE",
@@ -23,6 +26,7 @@ const ENV_KEYS = [
   "ABDM_GATEWAY_URL",
   "ABDM_ABHA_BASE_URL",
   "ABDM_X_CM_ID",
+  "ABDM_HIP_ID",
   "NODE_ENV",
 ] as const;
 
@@ -131,5 +135,38 @@ describe("ABDM sandbox config and HTTP client", () => {
     const otp = await requestAbhaAadhaarOtp("999988887777");
     assert.equal(otp.txnId, "txn-nha-1");
     assert.equal(calls.some((call) => call.url.endsWith("/enrollment/request/otp")), true);
+  });
+
+  it("throws when a HIE-CM call returns a non-2xx status", async () => {
+    process.env.NODE_ENV = "test";
+    process.env.ABDM_MODE = "sandbox";
+    process.env.ABDM_CLIENT_ID = "live-client-not-placeholder";
+    process.env.ABDM_CLIENT_SECRET = "live-secret-not-placeholder";
+    process.env.ABDM_GATEWAY_URL = "https://dev.abdm.gov.in/gateway";
+    process.env.ABDM_HIP_ID = "IN-HIP-TEST";
+    setAbdmFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/gateway/v3/sessions")) {
+        return new Response(JSON.stringify({ accessToken: "gw-token", expiresIn: 1800 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "nope" }), { status: 500, headers: { "Content-Type": "application/json" } });
+    });
+    const { hipOnDiscover } = await import("./abdm-sandbox-client.ts");
+    await assert.rejects(() => hipOnDiscover({ transactionId: "tx" }, "IN-HIP-TEST"), /HTTP 500/);
+  });
+
+  it("keeps outbound request ids after the in-memory cache is cleared", () => {
+    process.env.NODE_ENV = "test";
+    try {
+      getDb();
+    } catch {
+      initDatabase();
+    }
+    rememberAbdmOutboundRequestId("req-durable-1");
+    resetAbdmSandboxClientForTests();
+    assert.equal(hasAbdmOutboundRequestId("req-durable-1"), true);
   });
 });

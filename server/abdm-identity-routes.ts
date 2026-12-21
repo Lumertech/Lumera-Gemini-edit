@@ -265,7 +265,7 @@ export function registerAbdmIdentityRoutes(router: Router): void {
         const session = await getAbdmGatewaySession();
         writeAudit(getDb(), req.user?.id || null, req.user?.name || "ABDM Service", "ABDM_OAUTH_TOKEN_EXCHANGED", `Client: ${clientId}; tenant: ${tenantId}`);
         return res.json({
-          accessToken: session.accessToken,
+          sessionReady: true,
           expiresIn: Math.floor((session.expiresAt - Date.now()) / 1000),
           tokenType: session.tokenType,
           hfrId: ABDM_CONFIG.HFR_ID,

@@ -310,6 +310,15 @@ export function migrate(database: SqlDatabase) {
   try {
     database.exec("CREATE INDEX IF NOT EXISTS idx_abdm_consent_tenant_patient ON abdm_consent_artefacts(tenant_id, patient_id)");
   } catch {}
+  try {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS abdm_runtime_state (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      )
+    `);
+  } catch {}
 
   try {
     database.exec("ALTER TABLE dhis_transactions ADD COLUMN transaction_type TEXT DEFAULT 'OP_CONSULT'");

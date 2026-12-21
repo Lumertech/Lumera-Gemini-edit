@@ -248,6 +248,12 @@ export const abdmConsentArtefacts = pgTable(
   ]
 );
 
+export const abdmRuntimeState = pgTable("abdm_runtime_state", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+});
+
 export const plans = pgTable("plans", {
   code: text("code").primaryKey(),
   displayName: text("display_name").notNull(),
@@ -323,6 +329,7 @@ export const LUMERA_TABLE_NAMES = [
   "dhis_transactions",
   "otp_verifications",
   "abdm_consent_artefacts",
+  "abdm_runtime_state",
   "plans",
   "tenant_subscriptions",
   "trial_claims",

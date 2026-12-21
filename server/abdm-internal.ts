@@ -285,6 +285,27 @@ export function encryptFhirPayloadWithDiffieHellman(
   };
 }
 
+/** Decrypt a payload produced by encryptFhirPayloadWithDiffieHellman. */
+export function decryptFhirPayloadWithDiffieHellman(
+  encryptedContent: string,
+  privateKeyHex: string,
+  senderPublicKeyHex: string
+) {
+  const ecdh = crypto.createECDH("prime256v1");
+  ecdh.setPrivateKey(Buffer.from(privateKeyHex, "hex"));
+  const sharedSecret = ecdh.computeSecret(Buffer.from(senderPublicKeyHex, "hex"));
+  const derivedKey = crypto.createHash("sha256").update(sharedSecret).digest();
+  const combined = JSON.parse(Buffer.from(encryptedContent, "base64").toString("utf8")) as {
+    encryptedData: string;
+    authTag: string;
+    iv: string;
+  };
+  const decipher = crypto.createDecipheriv("aes-256-gcm", derivedKey, Buffer.from(combined.iv, "base64"));
+  decipher.setAuthTag(Buffer.from(combined.authTag, "base64"));
+  const plain = Buffer.concat([decipher.update(Buffer.from(combined.encryptedData, "base64")), decipher.final()]);
+  return JSON.parse(plain.toString("utf8"));
+}
+
 /**
  * Logs a DHIS (Digital Health Incentive Scheme) qualifying transaction
  */

@@ -199,6 +199,54 @@ describe("NHA ABDM callback routing and auth", () => {
         "X-HIU-ID": clinic.hfr,
       });
       assert.equal(badToken.status, 401);
+
+      const discoverBody = {
+        transactionId: "tx-link",
+        patient: { id: clinic.abhaAddress, verifiedIdentifiers: [{ type: "ABHA_ADDRESS", value: clinic.abhaAddress }] },
+      };
+      const discovered = await jsonRequest(port, "POST", DISCOVER, discoverBody, {
+        Authorization: `Bearer ${token}`,
+        "REQUEST-ID": crypto.randomUUID(),
+        TIMESTAMP: new Date().toISOString(),
+        "X-HIP-ID": clinic.hfr,
+      });
+      assert.equal(discovered.status, 202, String(discovered.json.error || "discover before link"));
+      const initBody = { transactionId: "tx-link", patient: [{ referenceNumber: "x" }] };
+      const initiated = await jsonRequest(port, "POST", LINK_INIT, initBody, {
+        Authorization: `Bearer ${token}`,
+        "REQUEST-ID": crypto.randomUUID(),
+        TIMESTAMP: new Date().toISOString(),
+        "X-HIP-ID": clinic.hfr,
+      });
+      assert.equal(initiated.status, 202, String(initiated.json.error || "link init"));
+      const linkRef = String(initiated.json.linkRefNumber || "");
+      assert.ok(linkRef);
+      const badOtp = await jsonRequest(
+        port,
+        "POST",
+        LINK_CONFIRM,
+        { confirmation: { linkRefNumber: linkRef, token: "000000" } },
+        {
+          Authorization: `Bearer ${token}`,
+          "REQUEST-ID": crypto.randomUUID(),
+          TIMESTAMP: new Date().toISOString(),
+          "X-HIP-ID": clinic.hfr,
+        }
+      );
+      assert.equal(badOtp.status, 400);
+      const goodOtp = await jsonRequest(
+        port,
+        "POST",
+        LINK_CONFIRM,
+        { confirmation: { linkRefNumber: linkRef, token: "123456" } },
+        {
+          Authorization: `Bearer ${token}`,
+          "REQUEST-ID": crypto.randomUUID(),
+          TIMESTAMP: new Date().toISOString(),
+          "X-HIP-ID": clinic.hfr,
+        }
+      );
+      assert.equal(goodOtp.status, 202, String(goodOtp.json.error || "link confirm"));
     } finally {
       if (previous === undefined) delete process.env.ABDM_MODE;
       else process.env.ABDM_MODE = previous;

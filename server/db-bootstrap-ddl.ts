@@ -403,6 +403,12 @@ export const BOOTSTRAP_DDL = `
       UNIQUE (tenant_id, consent_id)
     );
 
+    CREATE TABLE IF NOT EXISTS abdm_runtime_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS plans (
       code TEXT PRIMARY KEY,
       display_name TEXT NOT NULL,

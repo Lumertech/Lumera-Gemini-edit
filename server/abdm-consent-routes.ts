@@ -17,10 +17,10 @@ import {
 } from "./clinical.ts";
 import { denyUnlessPatientRecordRole } from "./patient-access.ts";
 import {
-  hipLinkCareContext,
-  hipNotifyCareContext,
+  hipGenerateLinkToken,
   hiuConsentRequestInit,
 } from "./abdm-sandbox-client.ts";
+import { putAbdmRuntimeState, type HiuConsentMap, type PendingHipLink } from "./abdm-runtime-store.ts";
 import {
   ABDM_CONFIG,
   NHA_SANDBOX_NOTICE,
@@ -224,25 +224,34 @@ export function registerAbdmConsentRoutes(router: Router): void {
     if (resolveAbdmMode() === "sandbox") {
       try {
         assertAbdmSandboxCreds();
-        await hipLinkCareContext({
-          abhaAddress: patient.abhaAddress,
-          patient: {
-            referenceNumber: patient.uhid,
-            display: patient.name,
-            careContexts: [{ referenceNumber: ref, display: String(req.body?.display || encounterId) }],
-            hiType: "Prescription",
-            count: 1,
+        const facility = getDb()
+          .prepare("SELECT hfr_id FROM tenants WHERE id = ?")
+          .get(tenantId) as { hfr_id?: string } | undefined;
+        const facilityId = String(facility?.hfr_id || "").trim();
+        const yearOfBirth = patient.age ? new Date().getFullYear() - Number(patient.age) : undefined;
+        const tokenCall = await hipGenerateLinkToken(
+          {
+            abhaAddress: patient.abhaAddress,
+            abhaNumber: patient.abhaNumber,
+            name: patient.name,
+            gender: patient.gender,
+            yearOfBirth,
           },
-        });
-        await hipNotifyCareContext({
-          notification: {
-            patient: { id: patient.abhaAddress },
-            careContext: { patientReference: patient.uhid, careContextReference: ref },
-            hiTypes: req.body?.hiTypes || ["Prescription"],
-            date: new Date().toISOString(),
-            hip: { id: ABDM_CONFIG.HFR_ID },
-          },
-        });
+          facilityId
+        );
+        putAbdmRuntimeState(
+          `hip-link:${tokenCall.requestId}`,
+          {
+            tenantId,
+            patientId,
+            facilityId,
+            abhaAddress: patient.abhaAddress,
+            careContextReference: ref,
+            display: String(req.body?.display || encounterId),
+            requestId: tokenCall.requestId,
+          } satisfies PendingHipLink,
+          30 * 60 * 1000
+        );
       } catch (err) {
         console.error("[ABDM] sandbox care-context link failed", err);
       }
@@ -472,21 +481,37 @@ export function registerAbdmConsentRoutes(router: Router): void {
         assertAbdmSandboxCreds();
         const row = getTenantPatient(tenantId, patientId);
         const abhaAddress = String(req.body?.abhaAddress || (row as { abha_address?: string } | undefined)?.abha_address || "");
-        await hiuConsentRequestInit({
-          consent: {
-            purpose: { text: String(req.body?.purpose || "Care Management"), code: "CAREMGT" },
-            patient: { id: abhaAddress },
-            hiu: { id: ABDM_CONFIG.HFR_ID },
-            requester: { name: req.user?.name || "HIU", identifier: { type: "REGNO", value: "LUMERA", system: "https://www.mylumera.in" } },
-            hiTypes: req.body?.hiTypes || ["Prescription", "OPConsultation", "DiagnosticReport"],
-            permission: {
-              accessMode: "VIEW",
-              dateRange: req.body?.dateRange || { from: new Date(Date.now() - 86400000 * 30).toISOString(), to: new Date().toISOString() },
-              dataEraseAt: new Date(Date.now() + 86400000 * 30).toISOString(),
-              frequency: { unit: "HOUR", value: 1, repeats: 0 },
+        const facility = getDb()
+          .prepare("SELECT hfr_id FROM tenants WHERE id = ?")
+          .get(tenantId) as { hfr_id?: string } | undefined;
+        const facilityId = String(facility?.hfr_id || "").trim();
+        const initCall = await hiuConsentRequestInit(
+          {
+            consent: {
+              purpose: { text: String(req.body?.purpose || "Care Management"), code: "CAREMGT" },
+              patient: { id: abhaAddress },
+              hiu: { id: facilityId },
+              requester: { name: req.user?.name || "HIU", identifier: { type: "REGNO", value: "LUMERA", system: "https://www.mylumera.in" } },
+              hiTypes: req.body?.hiTypes || ["Prescription", "OPConsultation", "DiagnosticReport"],
+              permission: {
+                accessMode: "VIEW",
+                dateRange: req.body?.dateRange || { from: new Date(Date.now() - 86400000 * 30).toISOString(), to: new Date().toISOString() },
+                dataEraseAt: new Date(Date.now() + 86400000 * 30).toISOString(),
+                frequency: { unit: "HOUR", value: 1, repeats: 0 },
+              },
             },
           },
-        });
+          facilityId
+        );
+        const pending: HiuConsentMap = {
+          tenantId,
+          patientId,
+          facilityId,
+          localConsentRequestId: consentRequestId,
+          abhaAddress,
+        };
+        putAbdmRuntimeState(`hiu-out:${initCall.requestId}`, pending, 30 * 60 * 1000);
+        putAbdmRuntimeState(`hiu:${consentRequestId}`, pending, 24 * 60 * 60 * 1000);
       } catch (err) {
         console.error("[ABDM] sandbox consent request failed", err);
       }
