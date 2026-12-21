@@ -6,7 +6,7 @@ import { type Request, type Response, type Router } from "express";
 import crypto from "node:crypto";
 import { requireAuth } from "./auth.ts";
 import { getDb, mapPatient, writeAudit } from "./db.ts";
-import { isAbdmPlaceholderRegistryMode, resolveAbdmMode } from "./abdm-mode.ts";
+import { assertAbdmSandboxCreds, isAbdmPlaceholderRegistryMode, resolveAbdmMode } from "./abdm-mode.ts";
 import { formatAbdmArtefactLabel } from "../src/lib/abdmRegistryLabel.ts";
 import { createPrescriptionBundle } from "./fhir.ts";
 import {
@@ -16,6 +16,11 @@ import {
   storeConsentArtefact,
 } from "./clinical.ts";
 import { denyUnlessPatientRecordRole } from "./patient-access.ts";
+import {
+  hipLinkCareContext,
+  hipNotifyCareContext,
+  hiuConsentRequestInit,
+} from "./abdm-sandbox-client.ts";
 import {
   ABDM_CONFIG,
   NHA_SANDBOX_NOTICE,
@@ -178,7 +183,7 @@ export function registerAbdmConsentRoutes(router: Router): void {
     });
   };
 
-  const handleHipCareContext = (req: Request, res: Response) => {
+  const handleHipCareContext = async (req: Request, res: Response) => {
     if (!denyUnlessPatientRecordRole(req, res)) return;
     const tenantId = tenantIdOf(req);
     if (!tenantId) {
@@ -216,6 +221,32 @@ export function registerAbdmConsentRoutes(router: Router): void {
       { id: req.user?.id, name: req.user?.name || "HIP care-context" },
       "staff"
     );
+    if (resolveAbdmMode() === "sandbox") {
+      try {
+        assertAbdmSandboxCreds();
+        await hipLinkCareContext({
+          abhaAddress: patient.abhaAddress,
+          patient: {
+            referenceNumber: patient.uhid,
+            display: patient.name,
+            careContexts: [{ referenceNumber: ref, display: String(req.body?.display || encounterId) }],
+            hiType: "Prescription",
+            count: 1,
+          },
+        });
+        await hipNotifyCareContext({
+          notification: {
+            patient: { id: patient.abhaAddress },
+            careContext: { patientReference: patient.uhid, careContextReference: ref },
+            hiTypes: req.body?.hiTypes || ["Prescription"],
+            date: new Date().toISOString(),
+            hip: { id: ABDM_CONFIG.HFR_ID },
+          },
+        });
+      } catch (err) {
+        console.error("[ABDM] sandbox care-context link failed", err);
+      }
+    }
     return res.json({
       careContextReference: ref,
       careContextLabel: formatAbdmArtefactLabel(ref, isAbdmPlaceholderRegistryMode()),
@@ -407,7 +438,7 @@ export function registerAbdmConsentRoutes(router: Router): void {
     });
   };
 
-  const handleHiuConsentInit = (req: Request, res: Response) => {
+  const handleHiuConsentInit = async (req: Request, res: Response) => {
     if (!denyUnlessPatientRecordRole(req, res)) return;
     const tenantId = tenantIdOf(req);
     if (!tenantId) {
@@ -436,6 +467,30 @@ export function registerAbdmConsentRoutes(router: Router): void {
       { id: req.user?.id, name: req.user?.name || "HIU consent init" },
       "staff"
     );
+    if (resolveAbdmMode() === "sandbox") {
+      try {
+        assertAbdmSandboxCreds();
+        const row = getTenantPatient(tenantId, patientId);
+        const abhaAddress = String(req.body?.abhaAddress || (row as { abha_address?: string } | undefined)?.abha_address || "");
+        await hiuConsentRequestInit({
+          consent: {
+            purpose: { text: String(req.body?.purpose || "Care Management"), code: "CAREMGT" },
+            patient: { id: abhaAddress },
+            hiu: { id: ABDM_CONFIG.HFR_ID },
+            requester: { name: req.user?.name || "HIU", identifier: { type: "REGNO", value: "LUMERA", system: "https://www.mylumera.in" } },
+            hiTypes: req.body?.hiTypes || ["Prescription", "OPConsultation", "DiagnosticReport"],
+            permission: {
+              accessMode: "VIEW",
+              dateRange: req.body?.dateRange || { from: new Date(Date.now() - 86400000 * 30).toISOString(), to: new Date().toISOString() },
+              dataEraseAt: new Date(Date.now() + 86400000 * 30).toISOString(),
+              frequency: { unit: "HOUR", value: 1, repeats: 0 },
+            },
+          },
+        });
+      } catch (err) {
+        console.error("[ABDM] sandbox consent request failed", err);
+      }
+    }
     return res.json({
       consentRequestId,
       abdmMode: resolveAbdmMode(),
@@ -465,7 +520,9 @@ export function registerAbdmConsentRoutes(router: Router): void {
     });
   };
 
-  router.post(["/hip/link/care-context", "/v3/hip/link/care-context"], requireAuth, handleHipCareContext);
+  router.post(["/hip/link/care-context", "/v3/hip/link/care-context"], requireAuth, (req, res, next) => {
+    Promise.resolve(handleHipCareContext(req, res)).catch(next);
+  });
   router.post(["/hip/patient-discover", "/v3/hip/patient-discover"], handleHipPatientDiscover);
   router.post(["/hip/link/on-confirm", "/v3/hip/link/on-confirm"], handleHipOnConfirm);
   router.post(
@@ -483,7 +540,9 @@ export function registerAbdmConsentRoutes(router: Router): void {
     handleHipOnRequest
   );
 
-  router.post(["/hiu/consent-request/init", "/v3/hiu/consent-request/init"], requireAuth, handleHiuConsentInit);
+  router.post(["/hiu/consent-request/init", "/v3/hiu/consent-request/init"], requireAuth, (req, res, next) => {
+    Promise.resolve(handleHiuConsentInit(req, res)).catch(next);
+  });
   router.post(
     [
       "/hiu/consent-request/on-status",

@@ -385,6 +385,13 @@ describe("Auth / tenant isolation / CORS / CSRF / rate limit", () => {
     assert.equal(corsShouldReject(fakeReq("null", "/api/meta/webhook", "POST"), prod), false);
     assert.equal(corsShouldReject(fakeReq(undefined, "/api/meta/deauthorize"), prod), false);
     assert.equal(corsShouldReject(fakeReq(undefined, "/api/billing/razorpay/webhook"), prod), false);
+    // NHA ABDM callbacks are exempt; other /api/abdm browser routes stay fail-closed.
+    assert.equal(corsShouldReject(fakeReq(undefined, "/api/abdm/callback"), prod), false);
+    assert.equal(corsShouldReject(fakeReq(undefined, "/api/abdm/callback/api/v3/hip/patient/care-context/discover", "POST"), prod), false);
+    assert.equal(corsShouldReject(fakeReq("null", "/api/abdm/callback/api/v3/hiu/consent/request/notify", "POST"), prod), false);
+    assert.equal(corsShouldReject(fakeReq(undefined, "/api/abdm/status"), prod), true);
+    assert.equal(corsShouldReject(fakeReq(undefined, "/api/abdm/hip/patient-discover", "POST"), prod), true);
+    assert.equal(corsShouldReject(fakeReq(undefined, "/api/abdm/callback-evil", "POST"), prod), true);
   });
 
   it("production allows a missing Origin only for exact same-origin or GET/HEAD none", () => {

@@ -4,6 +4,7 @@ import { getDb, initDatabase } from "./server/db.ts";
 import { startAppointmentReminderScheduler } from "./server/whatsapp-calendar.ts";
 import { bootWhatsAppOwnershipSchema } from "./server/whatsapp-numbers-routes.ts";
 import { applyBundledServerNodeEnv, failFastRequiredProductionEnv, resolveListenPort } from "./server/runtime.ts";
+import { assertAbdmSandboxCreds } from "./server/abdm-mode.ts";
 import {
   expressErrorHandler,
   failFastErrorTrackerConfig,
@@ -20,6 +21,13 @@ dotenv.config();
 applyBundledServerNodeEnv();
 // Fail-closed on JWT_SECRET before any listen. Missing secret exits here — not a PORT bug.
 failFastRequiredProductionEnv();
+try {
+  assertAbdmSandboxCreds();
+} catch (err) {
+  const msg = err instanceof Error ? err.message : String(err);
+  console.error(`[Lumera] BOOT FATAL: ${msg}`);
+  process.exit(1);
+}
 failFastErrorTrackerConfig();
 initErrorTracker();
 installProcessErrorHandlers();
@@ -35,6 +43,13 @@ const PORT = resolveListenPort();
 async function startServer() {
   applyBundledServerNodeEnv();
   failFastRequiredProductionEnv();
+  try {
+    assertAbdmSandboxCreds();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[Lumera] BOOT FATAL: ${msg}`);
+    process.exit(1);
+  }
   failFastErrorTrackerConfig();
 
   if (process.env.NODE_ENV !== "production") {

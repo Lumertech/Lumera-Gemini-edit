@@ -23,7 +23,7 @@ import { isPatientRecordRole } from "./patient-access.ts";
 // once NODE_ENV=production is set.
 
 // Stub-only local stand-in. Sandbox mode (#38) must use env creds — never these placeholders.
-const STUB_GATEWAY = "https://sandbox.abdm.gov.in/api/v3";
+const STUB_GATEWAY = "https://dev.abdm.gov.in/gateway";
 export const ABDM_CONFIG = {
   GATEWAY_URL: process.env.ABDM_GATEWAY_URL || STUB_GATEWAY,
   CLIENT_ID: resolveAbdmMode() === "sandbox" ? process.env.ABDM_CLIENT_ID || "" : process.env.ABDM_CLIENT_ID || "",

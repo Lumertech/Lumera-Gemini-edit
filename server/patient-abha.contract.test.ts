@@ -439,18 +439,28 @@ describe("#35 dual onboard — same patientId + frozen link-abha", () => {
     assert.match(String(verify.json.sandboxNotice || ""), /Local stand-in until credentials are provisioned/);
     assert.equal(verify.json.patient, undefined);
 
-    const qr = await jsonRequest(port, "POST", "/api/abdm/profile/share", {
-      qrPayload: {
-        hidn: "91-1111-2222-3333",
-        hid: "qr.share@sbx",
-        name: "QR Patient",
-        gender: "F",
-        dob: "1990-01-01",
-        mobile: "+91 90000 00000",
-        address: "Pune",
-        pincode: "411001",
-      },
+    const qrAnonymous = await jsonRequest(port, "POST", "/api/abdm/profile/share", {
+      qrPayload: { hidn: "91-1111-2222-3333", hid: "qr.share@sbx", name: "QR Patient" },
     });
+    assert.equal(qrAnonymous.status, 401);
+    const qr = await jsonRequest(
+      port,
+      "POST",
+      "/api/abdm/profile/share",
+      {
+        qrPayload: {
+          hidn: "91-1111-2222-3333",
+          hid: "qr.share@sbx",
+          name: "QR Patient",
+          gender: "F",
+          dob: "1990-01-01",
+          mobile: "+91 90000 00000",
+          address: "Pune",
+          pincode: "411001",
+        },
+      },
+      staff
+    );
     assert.equal(qr.status, 200, String(qr.json.error || ""));
     assert.equal(qr.json.kycStatus, "LINKED_SANDBOX");
     assert.notEqual(qr.json.kycStatus, "VERIFIED");

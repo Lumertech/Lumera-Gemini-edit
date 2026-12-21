@@ -8,6 +8,7 @@ import { createWhatsAppRouter } from "./whatsapp.ts";
 import { createUsageBillingRouter } from "./usage-billing-api.ts";
 import { createMetaRouter } from "./meta.ts";
 import { createAbdmRouter } from "./abdm.ts";
+import { createAbdmCallbackRouter } from "./abdm-callback-routes.ts";
 import { attachHttpSecurity } from "./http-security.ts";
 import { attachPublicPolicyHtml } from "./policy-html.ts";
 import { attachPublicPricingHtml } from "./pricing-html.ts";
@@ -49,6 +50,7 @@ export function createLumeraApp(): express.Express {
   app.use("/api/gemini", requireAuth);
   app.use("/api/v3", createAbdmRouter());
   app.use("/v3", createAbdmRouter());
+  app.use("/api/abdm/callback", createAbdmCallbackRouter());
   app.use("/api", practitionerLinkMiddleware);
   app.use("/api", createWhatsAppNumbersRouter());
   // Wallet intercepts /whatsapp/send and /whatsapp/send-rx before the inbox router.

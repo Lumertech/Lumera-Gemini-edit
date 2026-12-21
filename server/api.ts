@@ -9,6 +9,7 @@ import { authorizeLabReport, sendLabReportDenied } from "./lab-report-access.ts"
 import { createMetaRouter } from "./meta.ts";
 import { rememberFacebookAppUser } from "./meta-signed-request.ts";
 import { createAbdmRouter } from "./abdm.ts";
+import { createAbdmCallbackRouter } from "./abdm-callback-routes.ts";
 import {
   DEMO_TENANT_ID,
   getDb,
@@ -2826,6 +2827,7 @@ export function createApiRouter(): Router {
   // ----------------------------------------------------
   // ABDM v3 Gateway, Identity & DHIS Router
   // ----------------------------------------------------
+  api.use("/abdm/callback", createAbdmCallbackRouter());
   api.use("/abdm", createAbdmRouter());
   api.use("/v3", createAbdmRouter());
 
