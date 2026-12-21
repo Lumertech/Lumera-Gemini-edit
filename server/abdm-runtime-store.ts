@@ -66,6 +66,30 @@ export function deleteAbdmRuntimeState(key: string): void {
   getDb().prepare("DELETE FROM abdm_runtime_state WHERE key = ?").run(id);
 }
 
+export function purgeExpiredAbdmRuntimeState(): void {
+  ensureTable();
+  const rows = getDb().prepare("SELECT key, expires_at FROM abdm_runtime_state").all() as Array<{
+    key: string;
+    expires_at: string | number;
+  }>;
+  const now = Date.now();
+  for (const row of rows) {
+    if (runtimeExpiryMs(row.expires_at) <= now) {
+      getDb().prepare("DELETE FROM abdm_runtime_state WHERE key = ?").run(row.key);
+    }
+  }
+}
+
+export function listAbdmRuntimeStateKeys(prefix: string): string[] {
+  const start = String(prefix || "").trim();
+  if (!start) return [];
+  purgeExpiredAbdmRuntimeState();
+  const rows = getDb()
+    .prepare("SELECT key FROM abdm_runtime_state WHERE key LIKE ?")
+    .all(`${start}%`) as Array<{ key: string }>;
+  return rows.map((row) => String(row.key || "")).filter(Boolean);
+}
+
 export function rememberDurableAbdmRequestId(requestId: string): void {
   putAbdmRuntimeState(`req:${requestId}`, { at: Date.now() }, 30 * 60 * 1000);
 }

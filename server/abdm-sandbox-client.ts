@@ -471,8 +471,8 @@ export async function hiuConsentOnNotify(body: unknown, facilityId?: string) {
   return hiecmPost("/consent/v3/request/hiu/on-notify", body, { hiu: true, facilityId });
 }
 
-export async function hiuHealthInformationRequest(body: unknown, facilityId?: string) {
-  return hiecmPost("/data-flow/v3/health-information/request", body, { hiu: true, facilityId });
+export async function hiuHealthInformationRequest(body: unknown, facilityId?: string, requestId?: string) {
+  return hiecmPost("/data-flow/v3/health-information/request", body, { hiu: true, facilityId, requestId });
 }
 
 export async function fetchAbdmJwks(): Promise<JwkRsa[]> {

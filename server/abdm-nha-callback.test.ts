@@ -8,7 +8,7 @@ import { attachUser } from "./auth.ts";
 import { signAbdmCallback } from "./abdm-hmac.ts";
 import { resetAbdmSandboxClientForTests, setAbdmFetchForTests } from "./abdm-sandbox-client.ts";
 import { getDb, initDatabase } from "./db.ts";
-import { putAbdmRuntimeState } from "./abdm-runtime-store.ts";
+import { getAbdmRuntimeState, putAbdmRuntimeState } from "./abdm-runtime-store.ts";
 import { hashPassword } from "./password.ts";
 import { attachHttpSecurity, corsShouldReject } from "./http-security.ts";
 import { jsonRequest, startTestServer } from "./test-http.ts";
@@ -260,15 +260,34 @@ describe("NHA ABDM callback routing and auth", () => {
         { Authorization: `Bearer ${ownClient}`, "X-HIP-ID": clinic.hfr }
       );
       assert.equal(ownPush.status, 202, String(ownPush.json.error || "own HIP push"));
+      const unknownPush = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        { transactionId: "tx-unknown-push", entries: [] },
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
+      );
+      assert.equal(unknownPush.status, 401);
+      putAbdmRuntimeState("hiu-hi:consent-early", { consentId: "consent-early", requestId: "req-early" }, 60_000);
       const earlyPush = await jsonRequest(
         port,
         "POST",
         HIU_TRANSFER,
-        { transactionId: "tx-early-push", entries: [] },
+        { transactionId: "tx-early-push", pageNumber: 1, entries: [] },
         { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
       );
       assert.equal(earlyPush.status, 202, String(earlyPush.json.error || "early HIP push"));
       assert.equal(earlyPush.json.pending, true);
+      const secondPage = await jsonRequest(
+        port,
+        "POST",
+        HIU_TRANSFER,
+        { transactionId: "tx-early-push", pageNumber: 2, entries: [] },
+        { Authorization: `Bearer ${foreignClient}`, "X-HIP-ID": "IN-OTHER-HIP" }
+      );
+      assert.equal(secondPage.status, 202, String(secondPage.json.error || "second early page"));
+      const buffered = getAbdmRuntimeState<{ pages?: Record<string, unknown> }>("hiu-pending:tx-early-push");
+      assert.deepEqual(Object.keys(buffered?.pages || {}).sort(), ["1", "2"]);
       const badIss = await jsonRequest(port, "POST", DISCOVER, body, {
         Authorization: `Bearer ${wrongIssuer}`,
         "REQUEST-ID": crypto.randomUUID(),

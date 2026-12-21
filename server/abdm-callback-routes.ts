@@ -34,11 +34,13 @@ import {
   hiuConsentFetch,
   hiuConsentOnNotify,
   hiuHealthInformationRequest,
+  newRequestId,
 } from "./abdm-sandbox-client.ts";
 import { abdmCallbackPublicUrl } from "./abdm-config.ts";
 import {
   deleteAbdmRuntimeState,
   getAbdmRuntimeState,
+  listAbdmRuntimeStateKeys,
   putAbdmRuntimeState,
   type DiscoveredCareContext,
   type HiuConsentMap,
@@ -608,7 +610,13 @@ export function createAbdmCallbackRouter(): Router {
           );
         }
         if (!getAbdmRuntimeState(`hiu-hi:${consentId}`)) {
-          putAbdmRuntimeState(`hiu-hi:${consentId}`, { consentId, requestedAt: Date.now() }, 60 * 60 * 1000);
+          const requestId = newRequestId();
+          putAbdmRuntimeState(`hiu-hi:${consentId}`, { consentId, requestId, requestedAt: Date.now() }, 60 * 60 * 1000);
+          putAbdmRuntimeState(
+            `hiu-hi-req:${requestId}`,
+            { tenantId, consentId, facilityId, patientId },
+            60 * 60 * 1000
+          );
           const dataPushUrl = `${abdmCallbackPublicUrl()}/api/v3/hiu/health-information/transfer`;
           void hiuHealthInformationRequest({
             hiRequest: {
@@ -626,8 +634,9 @@ export function createAbdmCallbackRouter(): Router {
                 nonce: keys.nonce,
               },
             },
-          }, facilityId).catch((err) => {
+          }, facilityId, requestId).catch((err) => {
             deleteAbdmRuntimeState(`hiu-hi:${consentId}`);
+            deleteAbdmRuntimeState(`hiu-hi-req:${requestId}`);
             console.error("[ABDM] HIU health-information request failed", err);
           });
         }
@@ -679,24 +688,35 @@ export function createAbdmCallbackRouter(): Router {
     };
   };
 
+  const drainPendingHiuTransfer = (transactionId: string, consentId: string): number => {
+    const pending = getAbdmRuntimeState<{ pages?: Record<string, Record<string, unknown>> }>(`hiu-pending:${transactionId}`);
+    if (!pending?.pages) return 0;
+    let decrypted = 0;
+    for (const page of Object.values(pending.pages)) {
+      decrypted += decryptHiuTransfer(page, consentId);
+    }
+    deleteAbdmRuntimeState(`hiu-pending:${transactionId}`);
+    return decrypted;
+  };
+
   const hiuOnRequest = async (req: Request, res: Response) => {
     if (!(await requireCallback(req, res, { roleHeader: "hiu", answersOutbound: resolveAbdmMode() === "sandbox" }))) return;
     const hiRequest = (req.body?.hiRequest || req.body || {}) as { transactionId?: string; consent?: { id?: string } };
     const transactionId = String(hiRequest.transactionId || req.body?.transactionId || "").trim();
-    const consentId = String(hiRequest.consent?.id || req.body?.consentId || "").trim();
+    const outboundId = responseRequestId(req.body);
+    const outstanding = outboundId
+      ? getAbdmRuntimeState<{ tenantId: string; consentId: string; facilityId: string }>(`hiu-hi-req:${outboundId}`)
+      : undefined;
+    const consentId = String(hiRequest.consent?.id || req.body?.consentId || outstanding?.consentId || "").trim();
     const consentMap = consentId ? getAbdmRuntimeState<HiuConsentMap>(`hiu:${consentId}`) : undefined;
-    const tenantId = tenantIdFromFacility(req) || consentMap?.tenantId || "";
+    const tenantId = tenantIdFromFacility(req) || outstanding?.tenantId || consentMap?.tenantId || "";
     if (tenantId && transactionId) {
       putAbdmRuntimeState(
         `hiu-tx:${transactionId}`,
-        { tenantId, consentId, facilityId: nhaCallbackFacilityId(req) || consentMap?.facilityId || "" },
+        { tenantId, consentId, facilityId: nhaCallbackFacilityId(req) || outstanding?.facilityId || consentMap?.facilityId || "" },
         60 * 60 * 1000
       );
-      const pending = getAbdmRuntimeState<Record<string, unknown>>(`hiu-pending:${transactionId}`);
-      if (pending) {
-        decryptHiuTransfer(pending, consentId || String(pending.consentId || ""));
-        deleteAbdmRuntimeState(`hiu-pending:${transactionId}`);
-      }
+      if (consentId) drainPendingHiuTransfer(transactionId, consentId);
     }
     return ack(res, 200, { transactionId });
   };
@@ -714,12 +734,34 @@ export function createAbdmCallbackRouter(): Router {
     const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
     const resolved = resolveHiuTransferTenant(body);
     if (!resolved.transactionId) return ack(res, 400, { error: "transactionId is required" });
-    if (!resolved.tenantId) {
-      putAbdmRuntimeState(`hiu-pending:${resolved.transactionId}`, body, 60 * 60 * 1000);
-      return ack(res, 202, { transactionId: resolved.transactionId, pending: true, decryptedEntries: 0 });
+    if (resolved.tenantId) {
+      const decrypted = decryptHiuTransfer(body, resolved.consentId);
+      return ack(res, 202, { transactionId: resolved.transactionId, decryptedEntries: decrypted });
     }
-    const decrypted = decryptHiuTransfer(body, resolved.consentId);
-    return ack(res, 202, { transactionId: resolved.transactionId, decryptedEntries: decrypted });
+    if (!listAbdmRuntimeStateKeys("hiu-hi:").length) {
+      return ack(res, 401, { error: "Unknown health-information transaction" });
+    }
+    const encoded = JSON.stringify(body);
+    if (encoded.length > 2_000_000) return ack(res, 413, { error: "Health-information page is too large to buffer" });
+    const pendingKey = `hiu-pending:${resolved.transactionId}`;
+    const pendingKeys = listAbdmRuntimeStateKeys("hiu-pending:");
+    if (!pendingKeys.includes(pendingKey) && pendingKeys.length >= 8) {
+      return ack(res, 429, { error: "Too many pending health-information transfers" });
+    }
+    const pending = getAbdmRuntimeState<{ pages?: Record<string, Record<string, unknown>> }>(pendingKey) || { pages: {} };
+    const pages = pending.pages || {};
+    const pageNumber = String(body.pageNumber || Object.keys(pages).length + 1);
+    if (!pages[pageNumber] && Object.keys(pages).length >= 32) {
+      return ack(res, 429, { error: "Too many pending health-information pages" });
+    }
+    pages[pageNumber] = body;
+    putAbdmRuntimeState(pendingKey, { pages }, 20 * 60 * 1000);
+    const mapped = resolveHiuTransferTenant(body);
+    if (mapped.tenantId && mapped.consentId) {
+      const decrypted = drainPendingHiuTransfer(resolved.transactionId, mapped.consentId);
+      return ack(res, 202, { transactionId: resolved.transactionId, decryptedEntries: decrypted });
+    }
+    return ack(res, 202, { transactionId: resolved.transactionId, pending: true, decryptedEntries: 0 });
   };
 
   const hiuOnInit = async (req: Request, res: Response) => {
