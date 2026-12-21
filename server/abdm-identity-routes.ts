@@ -10,7 +10,14 @@ import { denyUnlessPatientRecordRole, isPatientRecordRole } from "./patient-acce
 import { sendOtpLimited } from "./otp-attempt.ts";
 import { consumeHashedOtpAttempt, otpSubjectKey, requestClientIp } from "./otp-rate-limit.ts";
 import { rejectProductionSimulator } from "./meta-security.ts";
-import { isAbdmPlaceholderRegistryMode, resolveAbdmMode } from "./abdm-mode.ts";
+import { assertAbdmSandboxCreds, isAbdmPlaceholderRegistryMode, resolveAbdmMode } from "./abdm-mode.ts";
+import {
+  enrolAbhaByAadhaar,
+  fetchAbhaProfile,
+  getAbdmGatewaySession,
+  requestAbhaAadhaarOtp,
+  searchAbhaByMobile,
+} from "./abdm-sandbox-client.ts";
 import { maskedLast4 } from "./mask-last4.ts";
 import { formatAbdmRegistryLabel } from "../src/lib/abdmRegistryLabel.ts";
 import { formatINR } from "../src/lib/currency.ts";
@@ -54,6 +61,8 @@ interface AadhaarOtpSession {
   address: string;
   tenantId: string;
   abhaNumber: string;
+  sandbox?: boolean;
+  abhaToken?: string;
 }
 
 /** Fixed stub handset. Never built from Aadhaar digits. */
@@ -243,13 +252,30 @@ export function registerAbdmIdentityRoutes(router: Router): void {
   // -------------------------------------------------------------
   // 1. ABDM V3 GATEWAY BRIDGE SESSION (/v3/bridgesession)
   // -------------------------------------------------------------
-  const handleBridgeSession = (req: Request, res: Response) => {
+  const handleBridgeSession = async (req: Request, res: Response) => {
     const hmac = callbackHmac(req);
     const tenantId = hmac.ok && hmac.matched ? "abdm-gateway" : sessionClinicTenant(req, res);
     if (!tenantId) return;
     try {
       const clientId = req.body?.clientId || req.headers["x-client-id"] || ABDM_CONFIG.CLIENT_ID;
       const clientSecret = req.body?.clientSecret || req.headers["x-client-secret"] || ABDM_CONFIG.CLIENT_SECRET;
+
+      if (resolveAbdmMode() === "sandbox") {
+        assertAbdmSandboxCreds();
+        const session = await getAbdmGatewaySession();
+        writeAudit(getDb(), req.user?.id || null, req.user?.name || "ABDM Service", "ABDM_OAUTH_TOKEN_EXCHANGED", `Client: ${clientId}; tenant: ${tenantId}`);
+        return res.json({
+          sessionReady: true,
+          expiresIn: Math.floor((session.expiresAt - Date.now()) / 1000),
+          tokenType: session.tokenType,
+          hfrId: ABDM_CONFIG.HFR_ID,
+          hfrLabel: formatAbdmRegistryLabel("HFR", ABDM_CONFIG.HFR_ID, isAbdmPlaceholderRegistryMode()),
+          registryIdsPlaceholder: isAbdmPlaceholderRegistryMode(),
+          facilityName: ABDM_CONFIG.FACILITY_NAME,
+          abdmMode: buildAbdmStatusPayload().abdmMode,
+          gatewayUrl: ABDM_CONFIG.GATEWAY_URL,
+        });
+      }
 
       // Check cache for this clinic only
       const cachedSession = cachedSessions.get(tenantId);
@@ -294,7 +320,9 @@ export function registerAbdmIdentityRoutes(router: Router): void {
     }
   };
 
-  router.post(["/v3/bridgesession", "/bridgesession", "/v3/sessions", "/sessions"], bridgeSessionGuard, handleBridgeSession);
+  router.post(["/v3/bridgesession", "/bridgesession", "/v3/sessions", "/sessions"], bridgeSessionGuard, (req, res, next) => {
+    Promise.resolve(handleBridgeSession(req, res)).catch(next);
+  });
 
   // Status check — exactly { abdmMode, bridgeReady } (#47 / #38 freeze).
   router.get("/status", (_req, res) => {
@@ -306,7 +334,7 @@ export function registerAbdmIdentityRoutes(router: Router): void {
   // -------------------------------------------------------------
 
   // Step 1: Generate Aadhaar OTP (/v3/registration/aadhaar/generateOtp)
-  const handleGenerateAadhaarOtp = (req: Request, res: Response) => {
+  const handleGenerateAadhaarOtp = async (req: Request, res: Response) => {
     const tenantId = sessionClinicTenant(req, res);
     if (!tenantId) return;
     try {
@@ -324,6 +352,41 @@ export function registerAbdmIdentityRoutes(router: Router): void {
         return res.status(503).json({ error: "Aadhaar OTP is unavailable" });
       }
       if (rejectAadhaarOtpLimit(req, res, aadhaarHmac, true)) return;
+
+      if (resolveAbdmMode() === "sandbox") {
+        assertAbdmSandboxCreds();
+        const nha = await requestAbhaAadhaarOtp(cleanAadhaar);
+        otpSessions.set(nha.txnId, {
+          txnId: nha.txnId,
+          aadhaarHmac,
+          last4: cleanAadhaar.slice(-4),
+          otp: "",
+          expiresAt: Date.now() + 10 * 60 * 1000,
+          name: "",
+          gender: "",
+          dob: "",
+          mobile: "",
+          pincode: "",
+          address: "",
+          tenantId,
+          abhaNumber: "",
+          sandbox: true,
+        });
+        writeAudit(
+          getDb(),
+          req.user?.id || null,
+          req.user?.name || "Reception Desk",
+          "ABDM_AADHAAR_OTP_GENERATED",
+          `tenant: ${tenantId}; aadhaar: ${maskedLast4(cleanAadhaar.slice(-4))}`
+        );
+        return res.json({
+          txnId: nha.txnId,
+          message: nha.message,
+          expiresInSeconds: 600,
+          abdmMode: "sandbox",
+          sandboxNotice: NHA_SANDBOX_NOTICE,
+        });
+      }
 
       const txnId = `txn-abdm-${crypto.randomUUID().slice(0, 8)}`;
       const testOtp = "123456"; // Standard ABDM Sandbox OTP
@@ -377,15 +440,18 @@ export function registerAbdmIdentityRoutes(router: Router): void {
         abdmMode,
         sandboxNotice: NHA_SANDBOX_NOTICE,
       });
-    } catch {
-      res.status(500).json({ error: "Failed to generate Aadhaar OTP" });
+    } catch (err) {
+      const status = typeof err === "object" && err && "status" in err ? Number((err as { status: number }).status) : 500;
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: "Failed to generate Aadhaar OTP" });
     }
   };
 
-  router.post(["/v3/registration/aadhaar/generateOtp", "/registration/aadhaar/generateOtp", "/aadhaar/generate-otp"], ...aadhaarOtpGuards, handleGenerateAadhaarOtp);
+  router.post(["/v3/registration/aadhaar/generateOtp", "/registration/aadhaar/generateOtp", "/aadhaar/generate-otp"], ...aadhaarOtpGuards, (req, res, next) => {
+    Promise.resolve(handleGenerateAadhaarOtp(req, res)).catch(next);
+  });
 
   // Step 2: Verify Aadhaar OTP (/v3/registration/aadhaar/verifyOTP)
-  const handleVerifyAadhaarOtp = (req: Request, res: Response) => {
+  const handleVerifyAadhaarOtp = async (req: Request, res: Response) => {
     const tenantId = sessionClinicTenant(req, res);
     if (!tenantId) return;
     try {
@@ -405,6 +471,53 @@ export function registerAbdmIdentityRoutes(router: Router): void {
       if (rejectAadhaarOtpLimit(req, res, bucketKey, false)) return;
       if (!session || session.tenantId !== tenantId) {
         return res.status(400).json({ error: "Transaction session expired or invalid. Please request a new OTP." });
+      }
+
+      if (session.sandbox || resolveAbdmMode() === "sandbox") {
+        assertAbdmSandboxCreds();
+        const enrolled = await enrolAbhaByAadhaar({
+          txnId: String(txnId),
+          otp: String(otp),
+          mobile: String(req.body?.mobile || session.mobile || ""),
+        });
+        const profile = (enrolled.ABHAProfile || enrolled.abhaProfile || enrolled) as Record<string, unknown>;
+        const tokens = (enrolled.tokens || {}) as Record<string, unknown>;
+        const abhaToken = String(tokens.token || "").trim();
+        let account: Record<string, unknown> = {};
+        if (abhaToken) {
+          try {
+            account = await fetchAbhaProfile(abhaToken);
+          } catch {
+            account = {};
+          }
+        }
+        const abhaNumber = String(account.ABHANumber || profile.ABHANumber || profile.abhaNumber || "").trim();
+        const abhaAddress = String(
+          account.preferredAbhaAddress || profile.phrAddress || profile.preferredAbhaAddress || ""
+        ).trim();
+        writeAudit(
+          getDb(),
+          req.user?.id || null,
+          req.user?.name || "Reception Desk",
+          "ABHA OTP matched",
+          `tenant: ${tenantId}; aadhaar: ${maskedLast4(session.last4)}; mode:'sandbox'`
+        );
+        return res.json({
+          success: true,
+          abdmMode: "sandbox",
+          abhaNumber,
+          abhaAddress,
+          kycStatus: "LINKED_SANDBOX",
+          profile: {
+            name: String(account.name || profile.name || `${profile.firstName || ""} ${profile.lastName || ""}`).trim(),
+            gender: String(account.gender || profile.gender || ""),
+            dob: String(account.dob || profile.dob || ""),
+            mobile: String(account.mobile || profile.mobile || ""),
+            address: String(account.address || profile.address || ""),
+            pincode: String(account.pincode || profile.pinCode || profile.pincode || ""),
+          },
+          sandboxNotice: NHA_SANDBOX_NOTICE,
+        });
       }
 
       const allowFixedTestOtp = allowOtpEcho() && otp === "123456";
@@ -441,15 +554,22 @@ export function registerAbdmIdentityRoutes(router: Router): void {
         },
         sandboxNotice: NHA_SANDBOX_NOTICE,
       });
-    } catch {
-      res.status(500).json({ error: "Failed to verify Aadhaar OTP" });
+    } catch (err) {
+      const status = typeof err === "object" && err && "status" in err ? Number((err as { status: number }).status) : 500;
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: "Failed to verify Aadhaar OTP" });
     }
   };
 
-  router.post(["/v3/registration/aadhaar/verifyOTP", "/registration/aadhaar/verifyOTP", "/aadhaar/verify-otp"], ...aadhaarOtpGuards, handleVerifyAadhaarOtp);
+  router.post(["/v3/registration/aadhaar/verifyOTP", "/registration/aadhaar/verifyOTP", "/aadhaar/verify-otp"], ...aadhaarOtpGuards, (req, res, next) => {
+    Promise.resolve(handleVerifyAadhaarOtp(req, res)).catch(next);
+  });
 
   // Search by ABHA — tenant-scoped; do not invent a profile when missing.
-  router.post(["/v3/search/searchByAbha", "/search/searchByAbha", "/v3/search/searchByMobile", "/search/searchByMobile"], requireAuth, (req, res) => {
+  router.post(["/v3/search/searchByAbha", "/search/searchByAbha", "/v3/search/searchByMobile", "/search/searchByMobile"], requireAuth, (req, res, next) => {
+    Promise.resolve(handleSearchAbha(req, res)).catch(next);
+  });
+
+  const handleSearchAbha = async (req: Request, res: Response) => {
     if (!denyUnlessPatientRecordRole(req, res)) return;
     const tenantId = tenantIdOf(req);
     const needle = String(req.body?.abhaAddress || req.body?.abhaNumber || req.body?.mobile || "").trim();
@@ -464,6 +584,21 @@ export function registerAbdmIdentityRoutes(router: Router): void {
       )
       .get(tenantId, needle, needle, needle) as Record<string, unknown> | undefined;
     if (!row) {
+      if (resolveAbdmMode() === "sandbox" && req.body?.mobile) {
+        try {
+          assertAbdmSandboxCreds();
+          const remote = await searchAbhaByMobile(String(req.body.mobile));
+          return res.json({
+            found: Array.isArray((remote as { ABHA?: unknown }).ABHA) || Array.isArray(remote.data),
+            abdmMode: "sandbox",
+            remote,
+            sandboxNotice: NHA_SANDBOX_NOTICE,
+          });
+        } catch (err) {
+          const status = typeof err === "object" && err && "status" in err ? Number((err as { status: number }).status) : 502;
+          return res.status(status).json({ error: "ABHA search failed", abdmMode: "sandbox" });
+        }
+      }
       return res.json({ found: false, abdmMode: resolveAbdmMode() });
     }
     res.json({
@@ -482,10 +617,10 @@ export function registerAbdmIdentityRoutes(router: Router): void {
       },
       sandboxNotice: NHA_SANDBOX_NOTICE,
     });
-  });
+  };
 
   // QR share — return profile fields only; Platform link-abha is the SoT write.
-  router.post(["/v3/profile/share", "/profile/share"], (req, res) => {
+  router.post(["/v3/profile/share", "/profile/share"], requireAuth, requirePatientRecordRole, (req, res) => {
     try {
       const { qrPayload } = req.body;
       let parsed: Record<string, unknown> = {};

@@ -1,6 +1,6 @@
 /**
  * CORS allowlist, cookie CSRF, and auth-endpoint rate limits.
- * Meta / Razorpay webhooks and /healthz are exempt so signature-verified
+ * Meta / Razorpay / ABDM NHA callbacks and /healthz are exempt so verified
  * callbacks are not blocked by browser Origin / CSRF / login throttles.
  *
  * Production is fail-closed for unknown Origins and for the literal `null`
@@ -19,6 +19,7 @@
  */
 import { type Express, type NextFunction, type Request, type Response } from "express";
 import { applyHtmlDocumentSecurityHeaders } from "./html-security-headers.ts";
+import { isAbdmCallbackPath } from "./abdm-config.ts";
 import { isUnsetOrPlaceholder } from "./runtime.ts";
 import { isBackendPath, isHtmlDocumentPath } from "./spa-fallback.ts";
 
@@ -125,6 +126,8 @@ export function isSecurityExemptPath(path: string): boolean {
   if (p === "/meta/voice-call" || p === "/api/meta/voice-call") return true;
   if (p === "/api/gemini/voice-bot" || p === "/gemini/voice-bot") return true;
   if (p === "/api/billing/razorpay/webhook") return true;
+  // NHA posts server-to-server with no browser Origin. Auth is callback verification, not CORS.
+  if (isAbdmCallbackPath(p) || isAbdmCallbackPath(String(path || ""))) return true;
   return false;
 }
 
