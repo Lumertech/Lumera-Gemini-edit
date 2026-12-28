@@ -5,7 +5,9 @@ import { signAbdmCallback } from "./abdm-hmac.ts";
 import { NHA_SANDBOX_NOTICE } from "./abdm-internal.ts";
 import {
   hipGenerateLinkToken,
+  hipLinkCareContext,
   normalizeHipGenerateLinkTokenBody,
+  normalizeHipLinkCareContextBody,
   resetAbdmSandboxClientForTests,
   setAbdmFetchForTests,
 } from "./abdm-sandbox-client.ts";
@@ -150,6 +152,18 @@ describe("NHA sandbox live-test fixes", () => {
     );
   });
 
+  it("normalizes link/carecontext ABHA digits without mutating the caller", () => {
+    const body = {
+      abhaAddress: "user@sbx",
+      abhaNumber: "91-0000-0000-0000",
+    };
+    assert.deepEqual(normalizeHipLinkCareContextBody(body), {
+      abhaAddress: "user@sbx",
+      abhaNumber: "91000000000000",
+    });
+    assert.equal(body.abhaNumber, "91-0000-0000-0000");
+  });
+
   it("mounts the official Scan & Share callback alias and keeps the legacy HIP share path", async () => {
     const clinic = seedClinic();
     const body = { intent: "PROFILE_SHARE", hipId: clinic.hfr };
@@ -264,6 +278,40 @@ describe("NHA sandbox live-test fixes", () => {
       const direct = seen.filter((row) => row.url.endsWith("/v3/token/generate-token")).at(-1);
       assert.equal(direct?.body.abhaNumber, "91111122223333");
       assert.equal(direct?.body.yearOfBirth, "1990");
+    } finally {
+      process.env.ABDM_MODE = "stub";
+      setAbdmFetchForTests(null);
+      resetAbdmSandboxClientForTests();
+    }
+  });
+
+  it("strips ABHA dashes on outbound HIP link/carecontext", async () => {
+    const clinic = seedClinic();
+    enableSandboxCreds();
+    const seen: Array<{ url: string; body: Record<string, unknown> }> = [];
+    setAbdmFetchForTests(async (input, init) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+      seen.push({ url, body });
+      if (url.endsWith("/gateway/v3/sessions")) {
+        return new Response(JSON.stringify({ accessToken: "gw-token", expiresIn: 1800 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 202, headers: { "Content-Type": "application/json" } });
+    });
+    try {
+      const outboundBody = {
+        abhaAddress: clinic.abhaAddress,
+        abhaNumber: clinic.abhaNumber,
+        patient: [],
+      };
+      await hipLinkCareContext(outboundBody, "link-token", clinic.hfr);
+      assert.equal(outboundBody.abhaNumber, clinic.abhaNumber);
+      const linkCall = seen.find((row) => row.url.endsWith("/hip/v3/link/carecontext"));
+      assert.ok(linkCall, "expected outbound link/carecontext");
+      assert.equal(linkCall?.body.abhaNumber, "91111122223333");
     } finally {
       process.env.ABDM_MODE = "stub";
       setAbdmFetchForTests(null);

@@ -359,12 +359,29 @@ export async function updateAbdmBridgeUrl(url: string) {
   return { status: res.status, json, requestId };
 }
 
+function copyBodyRecord(body: unknown): Record<string, unknown> | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  return { ...(body as Record<string, unknown>) };
+}
+
+function stripAbhaNumber(rec: Record<string, unknown>): void {
+  if (rec.abhaNumber != null) rec.abhaNumber = String(rec.abhaNumber).replace(/\D/g, "");
+}
+
 /** NHA generate-token wants a 14-digit ABHA number and yearOfBirth as a string. */
 export function normalizeHipGenerateLinkTokenBody(body: unknown): unknown {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return body;
-  const rec = { ...(body as Record<string, unknown>) };
-  if (rec.abhaNumber != null) rec.abhaNumber = String(rec.abhaNumber).replace(/\D/g, "");
+  const rec = copyBodyRecord(body);
+  if (!rec) return body;
+  stripAbhaNumber(rec);
   if (rec.yearOfBirth != null && rec.yearOfBirth !== "") rec.yearOfBirth = String(rec.yearOfBirth);
+  return rec;
+}
+
+/** NHA link/carecontext wants the same 14-digit ABHA number used for the link token. */
+export function normalizeHipLinkCareContextBody(body: unknown): unknown {
+  const rec = copyBodyRecord(body);
+  if (!rec) return body;
+  stripAbhaNumber(rec);
   return rec;
 }
 
@@ -377,7 +394,11 @@ export async function hipGenerateLinkToken(body: unknown, facilityId?: string, r
 }
 
 export async function hipLinkCareContext(body: unknown, linkToken?: string, facilityId?: string) {
-  return hiecmPost("/hip/v3/link/carecontext", body, { hip: true, linkToken, facilityId });
+  return hiecmPost("/hip/v3/link/carecontext", normalizeHipLinkCareContextBody(body), {
+    hip: true,
+    linkToken,
+    facilityId,
+  });
 }
 
 export async function hipNotifyCareContext(body: unknown, linkToken?: string, facilityId?: string) {
